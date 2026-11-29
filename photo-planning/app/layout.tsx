@@ -20,9 +20,9 @@ const fraunces = Fraunces({
 });
 
 export const metadata: Metadata = {
-  title: "brooksL — Tools for a life well spent",
+  title: "BrooksL — Tools for a life well spent",
   description:
-    "Find the light. Put in the work. Photo Planning, Training, and more from brooksL.",
+    "Find the light. Put in the work. Photo Planning, Training, and more from BrooksL.",
 };
 
 export default function RootLayout({

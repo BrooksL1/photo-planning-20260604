@@ -149,7 +149,7 @@ export default function TextToSpeech() {
     <div className={styles.app}>
       <header className={styles.header}>
         <Link href="/" className={styles.brand}>
-          brooks<span>L</span>
+          Brooks<span>L</span>
         </Link>
         <span className={styles.tag}>TEXT TO SPEECH</span>
         <Link href="/" className={styles.back}>← All tools</Link>

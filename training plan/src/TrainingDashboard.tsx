@@ -628,7 +628,7 @@ export default function TrainingDashboard() {
     <div className={styles.app}>
       <header className={styles.header}>
         <a href="/" className={styles.brand}>
-          brooks<span>L</span>
+          Brooks<span>L</span>
           <span className={styles.brandDivider}>/</span>
           <span className={styles.brandSection}>training</span>
         </a>
@@ -1308,7 +1308,7 @@ export default function TrainingDashboard() {
           <p>Workout history is public. Use your personal editing link to publish changes; otherwise logs stay on this device.</p>
         </details>
         <footer className={styles.footer}>
-          <a href="/">← All brooksL tools</a>
+          <a href="/">← All BrooksL tools</a>
           {(weights.length>0 || data.logs.some(l=>l.garmin?.length)) && <small>Insights derived in part from Garmin device-sourced data.</small>}
         </footer>
       </main>
