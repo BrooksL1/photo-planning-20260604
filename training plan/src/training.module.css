@@ -1434,3 +1434,60 @@
   .weekday { font-size: 9px; }
   .summaryMetric strong { font-size: 9px; }
 }
+
+/* Workout popup: compact quick log that fits on one screen. */
+.quickLog .dialogHeader { margin-bottom: 12px; }
+.dayEntries { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 10px; }
+.dayEntries button { background: none; border: 1px solid #436059; color: var(--ink); border-radius: 999px; padding: 5px 12px; font-size: 11px; cursor: pointer; }
+.dayEntries button.dayEntryActive { background: var(--mint); color: #183930; border-color: var(--mint); font-weight: 650; }
+.dayEntries .linkButton { border: 0; padding: 4px 2px; color: var(--mint); text-decoration: underline; }
+.planCard { background: #0d2226; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; }
+.planLabel { font-size: 9px; letter-spacing: 2px; color: var(--muted); margin-right: 8px; }
+.planMeta { margin: 0; font-size: 14px; color: var(--ink); }
+.planGoal { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: #c6d4c8; }
+.planDetails { margin-top: 6px; font-size: 13px; line-height: 1.7; }
+.planDetails > summary { cursor: pointer; color: var(--mint); font-size: 12px; padding: 4px 0; }
+.planDetails[open] { padding-top: 4px; border-top: 1px solid var(--line); margin-top: 8px; max-height: 40vh; overflow: auto; }
+.planDetails dl { display: grid; grid-template-columns: 100px 1fr; gap: 8px 12px; margin: 12px 0; }
+.planDetails dt { font-weight: 600; color: var(--mint); }
+.planDetails dd { margin: 0; }
+.planDetails h3 { margin: 16px 0 4px; font-size: 14px; }
+.planDetails p { margin: 0; }
+.actualField { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; font-size: 12px; color: #c6d4c8; }
+.actualField textarea { width: 100%; min-height: 110px; resize: vertical; font: inherit; font-size: 15px; line-height: 1.6; padding: 12px; background: #0d2226; color: var(--ink); border: 1px solid #567269; border-radius: 6px; }
+.actualField textarea::placeholder { color: #7f9690; }
+.quickRow, .quickSelects { display: grid; gap: 10px; margin-bottom: 12px; }
+.quickRow { grid-template-columns: 130px 1fr; }
+.quickSelects { grid-template-columns: repeat(4, 1fr); }
+.quickRow label, .quickSelects label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: #c6d4c8; min-width: 0; }
+.quickRow input, .quickSelects select { width: 100%; min-width: 0; font: inherit; font-size: 14px; padding: 9px 10px; min-height: 40px; background: #0d2226; color: var(--ink); border: 1px solid #567269; border-radius: 6px; }
+.quickRow input::placeholder { color: #7f9690; }
+.garminBox { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; font-size: 12px; line-height: 1.5; }
+.garminBox p { margin: 4px 0 0; }
+.garminHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.garminHead > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.garminHead button { flex: none; background: none; border: 1px solid #436059; color: var(--ink); border-radius: 5px; padding: 6px 12px; font-size: 12px; cursor: pointer; min-height: 36px; }
+.garminHead button:disabled { opacity: .55; cursor: default; }
+.garminStatus { color: #c6d4c8; }
+.garminBox small { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; }
+.numbersDrawer > summary { cursor: pointer; color: var(--mint); font-size: 12px; padding: 6px 0; }
+.numbersDrawer[open] > summary { padding-bottom: 12px; }
+.quickLog .dialogFooter { margin-top: 10px; padding-top: 14px; }
+.footerNote { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.footerNote .linkButton { background: none; border: 0; color: var(--mint); text-decoration: underline; padding: 2px 0; font-size: 11px; cursor: pointer; }
+@media (max-width: 600px) {
+  .quickLog { margin: -6px 0; }
+  .quickLog .dialogHeader { margin-bottom: 8px; }
+  .quickLog .dialogHeader h2 { font-size: 18px; }
+  .quickLog .dialogFooter { flex-direction: row; align-items: center; padding-top: 10px; margin-top: 6px; }
+  .quickLog .dialogFooter span { text-align: left; }
+  .planCard { padding: 8px 12px; margin-bottom: 10px; }
+  .planGoal { display: none; }
+  .quickRow, .quickSelects { gap: 8px; margin-bottom: 10px; }
+  .planDetails dl { grid-template-columns: 1fr; gap: 2px; }
+  .planDetails dd { margin-bottom: 8px; }
+  .quickRow { grid-template-columns: 1fr 1fr; }
+  .quickSelects { grid-template-columns: 1fr 1fr; }
+  .actualField textarea { min-height: 72px; }
+  .actualField { margin-bottom: 10px; }
+}

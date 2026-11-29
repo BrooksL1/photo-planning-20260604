@@ -1,13 +1,22 @@
 import Link from "next/link";
 import styles from "./home.module.css";
 
-function ToolIcon({ kind }: { kind: "sun" | "training" | "photos" }) {
+function ToolIcon({ kind }: { kind: "sun" | "training" | "photos" | "ruler" | "speech" }) {
   return (
     <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
       {kind === "sun" ? (
         <>
           <path d="M8 43h48M13 51h38M18 43a14 14 0 0 1 28 0M32 9v8M10 21l6 6M54 21l-6 6" />
           <circle cx="32" cy="31" r="22" strokeDasharray="1 7" opacity=".3" />
+        </>
+      ) : kind === "ruler" ? (
+        <>
+          <path d="M15 7h24l11 11v39H15zM39 7v12h11" />
+          <path d="m20 43 17-17 10 10-17 17zM25 38l4 4M30 33l4 4M35 28l4 4" />
+        </>
+      ) : kind === "speech" ? (
+        <>
+          <path d="M10 24h10l14-12v40L20 40H10zM42 22a14 14 0 0 1 0 20M49 14a25 25 0 0 1 0 36" />
         </>
       ) : kind === "photos" ? (
         <>
@@ -62,8 +71,8 @@ export default function Home() {
         <section id="tools" className={styles.tools} aria-label="Tools">
           <div className={styles.sectionLabel}>
             <span>THE TOOLBOX</span>
-            <span className={styles.desktopCount}>01 — 02</span>
-            <span className={styles.mobileCount}>02 TOOLS / 06 SPACES</span>
+            <span className={styles.desktopCount}>01 — 04</span>
+            <span className={styles.mobileCount}>04 TOOLS / 06 SPACES</span>
           </div>
           <Link
             href="/PhotoPlanning"
@@ -91,7 +100,6 @@ export default function Home() {
               <span>THE BEST LIGHT IS AHEAD.</span>
             </div>
           </Link>
-          <div className={styles.emptySlot} aria-label="Space for a future tool"><span>Future tool</span></div>
           <Link
             href="/training"
             prefetch={false}
@@ -118,8 +126,26 @@ export default function Home() {
               <span>THREE GOALS. ONE MORNING AT A TIME.</span>
             </div>
           </Link>
-          <div className={styles.emptySlot} aria-label="Space for a future tool"><span>Future tool</span></div>
-          <div className={styles.emptySlot} aria-label="Space for a future tool"><span>Future tool</span></div>
+          <a href="https://pdf.brooksl.com" className={`${styles.tool} ${styles.training}`}>
+            <div className={styles.toolIcon}><ToolIcon kind="ruler" /></div>
+            <div className={styles.toolBody}>
+              <span className={styles.number}>03 / MEASURE THE PLAN</span>
+              <h2>PDF Scaler (ChatGPT)</h2>
+              <p>Set the scale on a blueprint, then measure distances and areas directly on the PDF. Your drawings stay in your browser.</p>
+              <span className={styles.open}>Measure your plans <span>↗</span></span>
+            </div>
+            <div className={styles.trainingArt} aria-hidden="true"><strong>1″<span>=20′</span></strong><span>SCALE. MEASURE. TAKE OFF.</span></div>
+          </a>
+          <Link href="/text-to-speech" prefetch={false} className={`${styles.tool} ${styles.training}`}>
+            <div className={styles.toolIcon}><ToolIcon kind="speech" /></div>
+            <div className={styles.toolBody}>
+              <span className={styles.number}>04 / LISTEN INSTEAD</span>
+              <h2>Text to Speech</h2>
+              <p>Paste in an article, a draft, or a long email and have it read aloud. Choose a voice, set the speed, and listen anywhere. It all runs in your browser.</p>
+              <span className={styles.open}>Hear it read <span>↗</span></span>
+            </div>
+            <div className={styles.trainingArt} aria-hidden="true"><strong>Aa<span>▸)))</span></strong><span>PASTE IT. HEAR IT.</span></div>
+          </Link>
         </section>
         <footer className={styles.footer}>
           <span>brooksL.com</span>

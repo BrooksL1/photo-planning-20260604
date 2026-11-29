@@ -33,6 +33,8 @@ export type Workout = {
   notes: string;
   partition: "partitioned" | "unpartitioned";
   updatedAt?: string;
+  startTime?: string;
+  weather?: string;
   avgHr?: number;
   maxHr?: number;
   runMinutes?: number;
@@ -512,6 +514,8 @@ export function validateLogs(value: unknown): value is Workout[] {
           (k) => typeof l[k] === "number" && Number.isFinite(l[k]) && l[k] >= 0,
         ) &&
         l.rpe <= 10 &&
+        (l.startTime === undefined || (typeof l.startTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(l.startTime))) &&
+        (l.weather === undefined || (typeof l.weather === "string" && l.weather.length <= 200)) &&
         ["avgHr", "maxHr", "runMinutes", "strengthMinutes"].every(k => l[k] === undefined || (typeof l[k] === "number" && Number.isFinite(l[k]) && l[k] >= 0 && l[k] <= (k.endsWith("Hr") ? 250 : 1440))),
     )
   );

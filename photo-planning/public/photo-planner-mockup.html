@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Photo Planner</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #1e2238;
+      color: #cdd0e0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      min-height: 100vh;
+      padding: 24px 28px 44px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    /* ════════════════════════════════════════
+       APP BAR
+    ════════════════════════════════════════ */
+    .app-bar { display: flex; align-items: baseline; gap: 12px; }
+    .app-lbl { font-size: .85rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: #6068888; }
+    .app-lbl { color: #6068888a; color: #606888; }
+    .date-lbl { font-size: 1.25rem; font-weight: 700; color: #dde0ee; }
+
+    /* ════════════════════════════════════════
+       LOCATION SECTION
+    ════════════════════════════════════════ */
+    .location-section {
+      display: flex; gap: 14px; align-items: stretch;
+      background: #242840; border: 1px solid #323660;
+      border-radius: 12px; padding: 14px 16px; max-width: 920px;
+    }
+    .location-inputs { display: flex; flex-direction: column; gap: 10px; width: 250px; flex-shrink: 0; }
+    .loc-lbl { font-size: .62rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #505878; }
+    .addr-form { display: flex; gap: 6px; }
+    .addr-input {
+      flex: 1; background: #181c2e; border: 1px solid #2e3458; border-radius: 7px;
+      padding: 8px 11px; color: #c0c4d8; font-size: .9rem; font-family: inherit; outline: none;
+      transition: border-color .15s;
+    }
+    .addr-input:focus { border-color: #4060c0; }
+    .addr-input::placeholder { color: #3a3e5a; }
+    .addr-btn {
+      background: #1e2840; border: 1px solid #2a3860; border-radius: 7px;
+      padding: 8px 14px; color: #6888c0; font-size: .8rem; font-weight: 600;
+      letter-spacing: .04em; cursor: pointer; font-family: inherit; transition: background .15s;
+    }
+    .addr-btn:hover { background: #243050; }
+    .coords-row { display: flex; gap: 16px; }
+    .coord-item { display: flex; flex-direction: column; gap: 2px; }
+    .coord-val { font-size: .85rem; color: #7880a8; font-weight: 500; }
+    .coord-lbl { font-size: .56rem; text-transform: uppercase; letter-spacing: .08em; color: #40445e; }
+    #location-map {
+      flex: 1; min-height: 170px; border-radius: 9px; overflow: hidden;
+      border: 1px solid #2e3258;
+    }
+    .leaflet-container { background: #12152200; }
+    .leaflet-bar a { background: #242840; color: #6878b0; border-color: #323660; }
+    .leaflet-bar a:hover { background: #2c3050; }
+    .leaflet-control-attribution { background: rgba(18,20,40,.8) !important; color: #343858 !important; font-size: 9px !important; }
+    .leaflet-control-attribution a { color: #3e4268 !important; }
+
+    /* ════════════════════════════════════════
+       DAY GROUPS
+    ════════════════════════════════════════ */
+    .day-group { display: flex; flex-direction: column; gap: 8px; }
+    .day-hdr {
+      font-size: .68rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase;
+      color: #505878; padding-bottom: 6px; border-bottom: 1px solid #2a2e48;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .now-pip { width: 6px; height: 6px; border-radius: 50%; background: #4870e0; box-shadow: 0 0 7px #4870e066; flex-shrink: 0; }
+
+    /* ════════════════════════════════════════
+       TILE
+    ════════════════════════════════════════ */
+    .tile {
+      background: #262b42; border: 1px solid #323660; border-left: 3px solid #505878;
+      border-radius: 12px; overflow: hidden; max-width: 920px;
+      transition: transform .14s ease, box-shadow .14s ease;
+    }
+    .tile:hover { transform: translateY(-1px); box-shadow: 0 8px 28px rgba(0,0,0,.4); }
+
+    /* ── Tile header ── */
+    .tile-header {
+      display: flex; align-items: center; gap: 14px;
+      padding: 13px 16px 12px 14px;
+      border-bottom: 1px solid rgba(255,255,255,.07);
+    }
+    .title-left { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+    .ev-icon { font-size: 1.5rem; flex-shrink: 0; line-height: 1; }
+    .ev-title { font-size: 1.02rem; font-weight: 600; line-height: 1.3; }
+    .ev-title .times { font-weight: 300; color: #8890a8; }
+    .badge {
+      font-size: .62rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
+      padding: 3px 8px; border-radius: 20px; background: rgba(255,255,255,.08);
+      color: #6068808; color: #606880; white-space: nowrap; flex-shrink: 0;
+    }
+    .badge.next  { background: rgba(72,112,224,.2);  color: #6890e0; }
+    .badge.prime { background: rgba(200,160,40,.12); color: #c09030; }
+    .badge.good  { background: rgba(50,180,80,.1);   color: #38a860; }
+    .badge.dim   { background: rgba(255,255,255,.05); color: #505870; }
+
+    /* Score badge */
+    .score-badge {
+      flex-shrink: 0; text-align: center;
+      background: rgba(0,0,0,.25); border-radius: 10px;
+      padding: 8px 16px; border: 1px solid rgba(255,255,255,.08);
+      min-width: 76px;
+    }
+    .score-num { font-size: 2.1rem; font-weight: 200; line-height: 1; }
+    .score-sub { font-size: .6rem; color: #505878; margin-top: 3px; letter-spacing: .07em; text-transform: uppercase; }
+
+    /* ── Tile body ── */
+    .tile-body {
+      display: flex; padding: 14px 16px 14px 14px;
+      gap: 0; align-items: flex-start;
+    }
+
+    /* Map col */
+    .map-col { flex-shrink: 0; margin-right: 16px; }
+
+    /* Vertical dividers between data sections */
+    .vdiv { width: 1px; background: rgba(255,255,255,.07); margin: 0 16px; align-self: stretch; flex-shrink: 0; }
+
+    /* Generic data section */
+    .data-section { display: flex; flex-direction: column; }
+    .sec-hdr {
+      font-size: .62rem; font-weight: 700; letter-spacing: .1em;
+      text-transform: uppercase; color: #464e6a; margin-bottom: 9px;
+    }
+
+    /* Weather items */
+    .wx-items { display: flex; flex-direction: column; gap: 10px; min-width: 110px; }
+    .wx-item { display: flex; flex-direction: column; gap: 2px; }
+    .wx-val { font-size: 1.15rem; font-weight: 600; color: #bcc0d0; }
+    .wx-lbl { font-size: .62rem; color: #50586e; text-transform: uppercase; letter-spacing: .06em; }
+
+    /* Visibility bar */
+    .vis-bar-bg {
+      height: 5px; background: rgba(255,255,255,.08); border-radius: 3px;
+      overflow: hidden; width: 100%; margin-top: 4px;
+    }
+    .vis-bar-fill { height: 100%; border-radius: 3px; opacity: .65; }
+
+    /* Cloud cover bars */
+    .cloud-section { min-width: 165px; }
+    .cloud-rows { display: flex; flex-direction: column; gap: 7px; }
+    .cloud-row { display: flex; align-items: center; gap: 9px; }
+    .ct { font-size: .65rem; color: #505870; width: 30px; text-transform: uppercase; letter-spacing: .04em; }
+    .cb-bg { flex: 1; height: 7px; background: rgba(255,255,255,.07); border-radius: 4px; overflow: hidden; min-width: 80px; }
+    .cb-fill { height: 100%; border-radius: 4px; opacity: .7; }
+    .cp { font-size: .68rem; color: #686e88; width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
+
+    /* Fog section */
+    .fog-section { min-width: 145px; }
+    .fog-risk { font-size: 1.05rem; font-weight: 700; margin-bottom: 9px; }
+    .fog-risk.low      { color: #38c070; }
+    .fog-risk.moderate { color: #c8a828; }
+    .fog-risk.high     { color: #c84040; }
+    .fog-rows { display: flex; flex-direction: column; gap: 5px; }
+    .fog-row { display: flex; justify-content: space-between; gap: 8px; font-size: .65rem; }
+    .fog-lbl { color: #50586e; }
+    .fog-val { color: #9098b0; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+    /* Moon phase footer */
+    .tile-moon-bar {
+      padding: 8px 16px 10px; border-top: 1px solid rgba(255,255,255,.07);
+      display: flex; align-items: center; gap: 12px;
+    }
+    .mp-glyph { font-size: 1.3rem; }
+    .mp-info { display: flex; flex-direction: column; gap: 2px; }
+    .mp-name { font-size: .85rem; font-weight: 600; }
+    .mp-sub  { font-size: .65rem; color: #484e68; }
+    .illum-row { display: flex; align-items: center; gap: 9px; margin-left: auto; }
+    .illum-bg { width: 90px; height: 4px; background: rgba(255,255,255,.07); border-radius: 2px; overflow: hidden; }
+    .illum-fill { height: 100%; border-radius: 2px; opacity: .7; }
+    .illum-pct { font-size: .68rem; font-variant-numeric: tabular-nums; }
+
+    /* ════════════════════════════════════════
+       COLOUR THEMES
+    ════════════════════════════════════════ */
+    .t-sunset  { border-left-color: #9c3480; }
+    .t-sunset  .ev-title { color: #c04898; }
+    .t-sunset  .cb-fill  { background: #8c3078; }
+
+    .t-sunrise { border-left-color: #9c6c18; }
+    .t-sunrise .ev-title { color: #b87c28; }
+    .t-sunrise .cb-fill  { background: #9c6c18; }
+
+    .t-moon    { border-left-color: #3c5aaa; }
+    .t-moon    .ev-title  { color: #5878c0; }
+    .t-moon    .mp-name   { color: #5878c0; }
+    .t-moon    .cb-fill, .t-moon .illum-fill { background: #3c5aaa; }
+
+    footer { font-size: .68rem; color: #363a54; display: flex; gap: 18px; flex-wrap: wrap; }
+
+    /* ════════════════════════════════════════
+       COMPASS MAP SVG helpers (no CSS needed — handled inline)
+    ════════════════════════════════════════ */
+  </style>
+</head>
+<body>
+
+<!-- APP BAR -->
+<div class="app-bar">
+  <span class="app-lbl">Photo Planner</span>
+  <span class="date-lbl">Wed, Jun 4 &rarr; Fri, Jun 6</span>
+</div>
+
+<!-- LOCATION SECTION -->
+<div class="location-section">
+  <div class="location-inputs">
+    <div class="loc-lbl">📍 &nbsp;Location</div>
+    <form class="addr-form" id="addr-form">
+      <input id="addr-input" class="addr-input" type="text" value="Denver, CO" placeholder="Address or place" autocomplete="off" />
+      <button class="addr-btn" type="submit">Go</button>
+    </form>
+    <div class="coords-row">
+      <div class="coord-item"><span class="coord-val" id="lat-val">39.7392°N</span><span class="coord-lbl">Latitude</span></div>
+      <div class="coord-item"><span class="coord-val" id="lon-val">104.9903°W</span><span class="coord-lbl">Longitude</span></div>
+      <div class="coord-item"><span class="coord-val">5,280 ft</span><span class="coord-lbl">Elevation</span></div>
+    </div>
+  </div>
+  <div id="location-map"></div>
+</div>
+
+
+<!-- ════════════════════════════════════════
+     TODAY · Thu Jun 4
+════════════════════════════════════════ -->
+<div class="day-group">
+  <div class="day-hdr"><span class="now-pip"></span>Today &nbsp;·&nbsp; Thu, Jun 4 &nbsp;·&nbsp; 2 events remaining</div>
+
+  <!-- Sunset Thursday ─────────────────────────────────────────────── -->
+  <div class="tile t-sunset">
+    <div class="tile-header">
+      <div class="title-left">
+        <span class="ev-icon">🌇</span>
+        <span class="ev-title">Sunset, Thursday Evening,&ensp;<span class="times">7:28 PM &ndash; 8:06 PM &ndash; 8:38 PM</span></span>
+        <span class="badge next">Next up</span>
+      </div>
+      <div class="score-badge"><div class="score-num" style="color:#98c838">7.4</div><div class="score-sub">/ 10</div></div>
+    </div>
+    <div class="tile-body">
+      <!-- Map -->
+      <div class="map-col">
+        <svg viewBox="0 0 158 158" width="154" height="154">
+          <defs><clipPath id="c-su-thu"><circle cx="79" cy="79" r="74"/></clipPath></defs>
+          <circle cx="79" cy="79" r="75" fill="#1c2035" stroke="#303460" stroke-width="2"/>
+          <g clip-path="url(#c-su-thu)">
+            <circle cx="79" cy="79" r="25" fill="none" stroke="#28304a" stroke-width="1"/>
+            <circle cx="79" cy="79" r="50" fill="none" stroke="#28304a" stroke-width="1"/>
+            <circle cx="79" cy="79" r="72" fill="none" stroke="#28304a" stroke-width="1"/>
+            <line x1="79" y1="5" x2="79" y2="153" stroke="#222848" stroke-width=".8"/>
+            <line x1="5" y1="79" x2="153" y2="79" stroke="#222848" stroke-width=".8"/>
+            <!-- azimuth 302° → rotate 212° -->
+            <g transform="rotate(212,79,79)">
+              <line x1="79" y1="79" x2="146" y2="79" stroke="#9c3480" stroke-width="2" stroke-dasharray="7,4" opacity=".9"/>
+              <polygon points="150,79 139,73.5 139,84.5" fill="#9c3480" opacity=".9"/>
+              <text x="114" y="72" fill="#9c3480" font-size="10" text-anchor="middle" font-family="sans-serif" opacity=".85" transform="rotate(0,114,72)">20 mi</text>
+            </g>
+            <text x="79" y="17" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">N</text>
+            <text x="79" y="150" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">S</text>
+            <text x="150" y="83" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">E</text>
+            <text x="9" y="83" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">W</text>
+          </g>
+          <circle cx="79" cy="79" r="6.5" fill="#3858c0" opacity=".3"/>
+          <circle cx="79" cy="79" r="4" fill="#5878d8"/>
+          <circle cx="79" cy="79" r="1.8" fill="#fff" opacity=".9"/>
+        </svg>
+      </div>
+      <!-- Weather -->
+      <div class="vdiv"></div>
+      <div class="data-section wx-items">
+        <div class="sec-hdr">At your location</div>
+        <div class="wx-item"><div class="wx-val">72°F</div><div class="wx-lbl">Temperature</div></div>
+        <div class="wx-item"><div class="wx-val">5%</div><div class="wx-lbl">Rain likelihood</div></div>
+        <div class="wx-item">
+          <div class="wx-val">12 mi</div>
+          <div class="wx-lbl">Visibility</div>
+          <div class="vis-bar-bg"><div class="vis-bar-fill" style="width:80%;background:#9c3480"></div></div>
+        </div>
+      </div>
+      <!-- Clouds -->
+      <div class="vdiv"></div>
+      <div class="data-section cloud-section">
+        <div class="sec-hdr">Cloud cover · 20 mi NW</div>
+        <div class="cloud-rows">
+          <div class="cloud-row"><span class="ct">High</span><div class="cb-bg"><div class="cb-fill" style="width:30%"></div></div><span class="cp">30%</span></div>
+          <div class="cloud-row"><span class="ct">Mid</span><div class="cb-bg"><div class="cb-fill" style="width:15%"></div></div><span class="cp">15%</span></div>
+          <div class="cloud-row"><span class="ct">Low</span><div class="cb-bg"><div class="cb-fill" style="width:10%"></div></div><span class="cp">10%</span></div>
+        </div>
+      </div>
+      <!-- Fog -->
+      <div class="vdiv"></div>
+      <div class="data-section fog-section">
+        <div class="sec-hdr">Fog likelihood</div>
+        <div class="fog-risk low">Low</div>
+        <div class="fog-rows">
+          <div class="fog-row"><span class="fog-lbl">Dew point</span><span class="fog-val">42°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Humidity</span><span class="fog-val">35%</span></div>
+          <div class="fog-row"><span class="fog-lbl">Temp spread</span><span class="fog-val">30°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Wind</span><span class="fog-val">8 mph SW</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Moonrise Thursday ───────────────────────────────────────────── -->
+  <div class="tile t-moon">
+    <div class="tile-header">
+      <div class="title-left">
+        <span class="ev-icon">🌕</span>
+        <span class="ev-title">Moonrise, Thursday Night,&ensp;<span class="times">9:14 PM &ndash; 9:21 PM</span></span>
+        <span class="badge good">Good</span>
+      </div>
+      <div class="score-badge"><div class="score-num" style="color:#a0c030">7.0</div><div class="score-sub">/ 10</div></div>
+    </div>
+    <div class="tile-body">
+      <div class="map-col">
+        <svg viewBox="0 0 158 158" width="154" height="154">
+          <defs><clipPath id="c-mr-thu"><circle cx="79" cy="79" r="74"/></clipPath></defs>
+          <circle cx="79" cy="79" r="75" fill="#1a1e32" stroke="#2e3460" stroke-width="2"/>
+          <g clip-path="url(#c-mr-thu)">
+            <circle cx="79" cy="79" r="25" fill="none" stroke="#252a44" stroke-width="1"/>
+            <circle cx="79" cy="79" r="50" fill="none" stroke="#252a44" stroke-width="1"/>
+            <circle cx="79" cy="79" r="72" fill="none" stroke="#252a44" stroke-width="1"/>
+            <line x1="79" y1="5" x2="79" y2="153" stroke="#20263e" stroke-width=".8"/>
+            <line x1="5" y1="79" x2="153" y2="79" stroke="#20263e" stroke-width=".8"/>
+            <!-- azimuth 88° → rotate -2° -->
+            <g transform="rotate(-2,79,79)">
+              <line x1="79" y1="79" x2="146" y2="79" stroke="#3c5aaa" stroke-width="2" stroke-dasharray="7,4" opacity=".9"/>
+              <polygon points="150,79 139,73.5 139,84.5" fill="#3c5aaa" opacity=".9"/>
+              <text x="114" y="72" fill="#3c5aaa" font-size="10" text-anchor="middle" font-family="sans-serif" opacity=".85">20 mi</text>
+            </g>
+            <text x="79" y="17" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">N</text>
+            <text x="79" y="150" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">S</text>
+            <text x="150" y="83" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">E</text>
+            <text x="9" y="83" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">W</text>
+          </g>
+          <circle cx="79" cy="79" r="6.5" fill="#3050a0" opacity=".3"/>
+          <circle cx="79" cy="79" r="4" fill="#4868c8"/>
+          <circle cx="79" cy="79" r="1.8" fill="#fff" opacity=".9"/>
+        </svg>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section wx-items">
+        <div class="sec-hdr">At your location</div>
+        <div class="wx-item"><div class="wx-val">64°F</div><div class="wx-lbl">Temperature</div></div>
+        <div class="wx-item"><div class="wx-val">5%</div><div class="wx-lbl">Rain likelihood</div></div>
+        <div class="wx-item">
+          <div class="wx-val">11 mi</div><div class="wx-lbl">Visibility</div>
+          <div class="vis-bar-bg"><div class="vis-bar-fill" style="width:73%;background:#3c5aaa"></div></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section cloud-section">
+        <div class="sec-hdr">Cloud cover · 20 mi E</div>
+        <div class="cloud-rows">
+          <div class="cloud-row"><span class="ct">High</span><div class="cb-bg"><div class="cb-fill" style="width:25%"></div></div><span class="cp">25%</span></div>
+          <div class="cloud-row"><span class="ct">Mid</span><div class="cb-bg"><div class="cb-fill" style="width:18%"></div></div><span class="cp">18%</span></div>
+          <div class="cloud-row"><span class="ct">Low</span><div class="cb-bg"><div class="cb-fill" style="width:40%"></div></div><span class="cp">40%</span></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section fog-section">
+        <div class="sec-hdr">Fog likelihood</div>
+        <div class="fog-risk moderate">Moderate</div>
+        <div class="fog-rows">
+          <div class="fog-row"><span class="fog-lbl">Dew point</span><span class="fog-val">50°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Humidity</span><span class="fog-val">62%</span></div>
+          <div class="fog-row"><span class="fog-lbl">Temp spread</span><span class="fog-val">14°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Wind</span><span class="fog-val">4 mph S</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="tile-moon-bar">
+      <span class="mp-glyph">🌖</span>
+      <div class="mp-info"><div class="mp-name">Waxing Gibbous</div><div class="mp-sub">4 days to Full Moon · Jun 8</div></div>
+      <div class="illum-row">
+        <div class="illum-bg"><div class="illum-fill" style="width:78%"></div></div>
+        <span class="illum-pct" style="color:#4868a8">78% lit</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════════
+     TOMORROW · Fri Jun 5
+════════════════════════════════════════ -->
+<div class="day-group">
+  <div class="day-hdr">Tomorrow &nbsp;·&nbsp; Fri, Jun 5 &nbsp;·&nbsp; 4 events</div>
+
+  <!-- Sunrise Friday ──────────────────────────────────────────────── -->
+  <div class="tile t-sunrise">
+    <div class="tile-header">
+      <div class="title-left">
+        <span class="ev-icon">🌅</span>
+        <span class="ev-title">Sunrise, Friday Morning,&ensp;<span class="times">5:04 AM &ndash; 5:41 AM &ndash; 6:19 AM</span></span>
+        <span class="badge prime">Prime</span>
+      </div>
+      <div class="score-badge"><div class="score-num" style="color:#a0c030">7.2</div><div class="score-sub">/ 10</div></div>
+    </div>
+    <div class="tile-body">
+      <div class="map-col">
+        <svg viewBox="0 0 158 158" width="154" height="154">
+          <defs><clipPath id="c-sr-fri"><circle cx="79" cy="79" r="74"/></clipPath></defs>
+          <circle cx="79" cy="79" r="75" fill="#1c1a10" stroke="#302818" stroke-width="2"/>
+          <g clip-path="url(#c-sr-fri)">
+            <circle cx="79" cy="79" r="25" fill="none" stroke="#2a2415" stroke-width="1"/>
+            <circle cx="79" cy="79" r="50" fill="none" stroke="#2a2415" stroke-width="1"/>
+            <circle cx="79" cy="79" r="72" fill="none" stroke="#2a2415" stroke-width="1"/>
+            <line x1="79" y1="5" x2="79" y2="153" stroke="#261e10" stroke-width=".8"/>
+            <line x1="5" y1="79" x2="153" y2="79" stroke="#261e10" stroke-width=".8"/>
+            <!-- azimuth 60° → rotate -30° -->
+            <g transform="rotate(-30,79,79)">
+              <line x1="79" y1="79" x2="146" y2="79" stroke="#9c6c18" stroke-width="2" stroke-dasharray="7,4" opacity=".9"/>
+              <polygon points="150,79 139,73.5 139,84.5" fill="#9c6c18" opacity=".9"/>
+              <text x="114" y="72" fill="#9c6c18" font-size="10" text-anchor="middle" font-family="sans-serif" opacity=".85">20 mi</text>
+            </g>
+            <text x="79" y="17" fill="#545870" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">N</text>
+            <text x="79" y="150" fill="#545870" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">S</text>
+            <text x="150" y="83" fill="#545870" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">E</text>
+            <text x="9" y="83" fill="#545870" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">W</text>
+          </g>
+          <circle cx="79" cy="79" r="6.5" fill="#905c10" opacity=".3"/>
+          <circle cx="79" cy="79" r="4" fill="#c08030"/>
+          <circle cx="79" cy="79" r="1.8" fill="#fff" opacity=".9"/>
+        </svg>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section wx-items">
+        <div class="sec-hdr">At your location</div>
+        <div class="wx-item"><div class="wx-val">53°F</div><div class="wx-lbl">Temperature</div></div>
+        <div class="wx-item"><div class="wx-val">12%</div><div class="wx-lbl">Rain likelihood</div></div>
+        <div class="wx-item">
+          <div class="wx-val">8 mi</div><div class="wx-lbl">Visibility</div>
+          <div class="vis-bar-bg"><div class="vis-bar-fill" style="width:53%;background:#9c6c18"></div></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section cloud-section">
+        <div class="sec-hdr">Cloud cover · 20 mi NE</div>
+        <div class="cloud-rows">
+          <div class="cloud-row"><span class="ct">High</span><div class="cb-bg"><div class="cb-fill" style="width:40%"></div></div><span class="cp">40%</span></div>
+          <div class="cloud-row"><span class="ct">Mid</span><div class="cb-bg"><div class="cb-fill" style="width:18%"></div></div><span class="cp">18%</span></div>
+          <div class="cloud-row"><span class="ct">Low</span><div class="cb-bg"><div class="cb-fill" style="width:10%"></div></div><span class="cp">10%</span></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section fog-section">
+        <div class="sec-hdr">Fog likelihood</div>
+        <div class="fog-risk low">Low</div>
+        <div class="fog-rows">
+          <div class="fog-row"><span class="fog-lbl">Dew point</span><span class="fog-val">39°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Humidity</span><span class="fog-val">58%</span></div>
+          <div class="fog-row"><span class="fog-lbl">Temp spread</span><span class="fog-val">14°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Wind</span><span class="fog-val">6 mph NW</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Moonset Friday ──────────────────────────────────────────────── -->
+  <div class="tile t-moon">
+    <div class="tile-header">
+      <div class="title-left">
+        <span class="ev-icon">🌘</span>
+        <span class="ev-title">Moonset, Friday Morning,&ensp;<span class="times">8:15 AM &ndash; 8:22 AM</span></span>
+        <span class="badge dim">Daylit</span>
+      </div>
+      <div class="score-badge"><div class="score-num" style="color:#60c870">7.8</div><div class="score-sub">/ 10</div></div>
+    </div>
+    <div class="tile-body">
+      <div class="map-col">
+        <svg viewBox="0 0 158 158" width="154" height="154">
+          <defs><clipPath id="c-ms-fri"><circle cx="79" cy="79" r="74"/></clipPath></defs>
+          <circle cx="79" cy="79" r="75" fill="#1a1e32" stroke="#2e3460" stroke-width="2"/>
+          <g clip-path="url(#c-ms-fri)">
+            <circle cx="79" cy="79" r="25" fill="none" stroke="#252a44" stroke-width="1"/>
+            <circle cx="79" cy="79" r="50" fill="none" stroke="#252a44" stroke-width="1"/>
+            <circle cx="79" cy="79" r="72" fill="none" stroke="#252a44" stroke-width="1"/>
+            <line x1="79" y1="5" x2="79" y2="153" stroke="#20263e" stroke-width=".8"/>
+            <line x1="5" y1="79" x2="153" y2="79" stroke="#20263e" stroke-width=".8"/>
+            <!-- azimuth 272° → rotate 182° -->
+            <g transform="rotate(182,79,79)">
+              <line x1="79" y1="79" x2="146" y2="79" stroke="#3c5aaa" stroke-width="2" stroke-dasharray="7,4" opacity=".9"/>
+              <polygon points="150,79 139,73.5 139,84.5" fill="#3c5aaa" opacity=".9"/>
+              <text x="114" y="72" fill="#3c5aaa" font-size="10" text-anchor="middle" font-family="sans-serif" opacity=".85">20 mi</text>
+            </g>
+            <text x="79" y="17" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">N</text>
+            <text x="79" y="150" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">S</text>
+            <text x="150" y="83" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">E</text>
+            <text x="9" y="83" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">W</text>
+          </g>
+          <circle cx="79" cy="79" r="6.5" fill="#3050a0" opacity=".3"/>
+          <circle cx="79" cy="79" r="4" fill="#4868c8"/>
+          <circle cx="79" cy="79" r="1.8" fill="#fff" opacity=".9"/>
+        </svg>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section wx-items">
+        <div class="sec-hdr">At your location</div>
+        <div class="wx-item"><div class="wx-val">58°F</div><div class="wx-lbl">Temperature</div></div>
+        <div class="wx-item"><div class="wx-val">10%</div><div class="wx-lbl">Rain likelihood</div></div>
+        <div class="wx-item">
+          <div class="wx-val">9 mi</div><div class="wx-lbl">Visibility</div>
+          <div class="vis-bar-bg"><div class="vis-bar-fill" style="width:60%;background:#3c5aaa"></div></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section cloud-section">
+        <div class="sec-hdr">Cloud cover · 20 mi W</div>
+        <div class="cloud-rows">
+          <div class="cloud-row"><span class="ct">High</span><div class="cb-bg"><div class="cb-fill" style="width:20%"></div></div><span class="cp">20%</span></div>
+          <div class="cloud-row"><span class="ct">Mid</span><div class="cb-bg"><div class="cb-fill" style="width:28%"></div></div><span class="cp">28%</span></div>
+          <div class="cloud-row"><span class="ct">Low</span><div class="cb-bg"><div class="cb-fill" style="width:14%"></div></div><span class="cp">14%</span></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section fog-section">
+        <div class="sec-hdr">Fog likelihood</div>
+        <div class="fog-risk low">Low</div>
+        <div class="fog-rows">
+          <div class="fog-row"><span class="fog-lbl">Dew point</span><span class="fog-val">40°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Humidity</span><span class="fog-val">52%</span></div>
+          <div class="fog-row"><span class="fog-lbl">Temp spread</span><span class="fog-val">18°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Wind</span><span class="fog-val">5 mph W</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="tile-moon-bar">
+      <span class="mp-glyph">🌖</span>
+      <div class="mp-info"><div class="mp-name">Waxing Gibbous</div><div class="mp-sub">3 days to Full Moon · Sets in daylit sky</div></div>
+      <div class="illum-row">
+        <div class="illum-bg"><div class="illum-fill" style="width:84%"></div></div>
+        <span class="illum-pct" style="color:#4868a8">84% lit</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sunset Friday ───────────────────────────────────────────────── -->
+  <div class="tile t-sunset">
+    <div class="tile-header">
+      <div class="title-left">
+        <span class="ev-icon">🌇</span>
+        <span class="ev-title">Sunset, Friday Evening,&ensp;<span class="times">7:29 PM &ndash; 8:07 PM &ndash; 8:39 PM</span></span>
+        <span class="badge prime">Prime</span>
+      </div>
+      <div class="score-badge"><div class="score-num" style="color:#c8a828">6.0</div><div class="score-sub">/ 10</div></div>
+    </div>
+    <div class="tile-body">
+      <div class="map-col">
+        <svg viewBox="0 0 158 158" width="154" height="154">
+          <defs><clipPath id="c-su-fri"><circle cx="79" cy="79" r="74"/></clipPath></defs>
+          <circle cx="79" cy="79" r="75" fill="#1c2035" stroke="#303460" stroke-width="2"/>
+          <g clip-path="url(#c-su-fri)">
+            <circle cx="79" cy="79" r="25" fill="none" stroke="#28304a" stroke-width="1"/>
+            <circle cx="79" cy="79" r="50" fill="none" stroke="#28304a" stroke-width="1"/>
+            <circle cx="79" cy="79" r="72" fill="none" stroke="#28304a" stroke-width="1"/>
+            <line x1="79" y1="5" x2="79" y2="153" stroke="#222848" stroke-width=".8"/>
+            <line x1="5" y1="79" x2="153" y2="79" stroke="#222848" stroke-width=".8"/>
+            <g transform="rotate(212,79,79)">
+              <line x1="79" y1="79" x2="146" y2="79" stroke="#9c3480" stroke-width="2" stroke-dasharray="7,4" opacity=".9"/>
+              <polygon points="150,79 139,73.5 139,84.5" fill="#9c3480" opacity=".9"/>
+              <text x="114" y="72" fill="#9c3480" font-size="10" text-anchor="middle" font-family="sans-serif" opacity=".85">20 mi</text>
+            </g>
+            <text x="79" y="17" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">N</text>
+            <text x="79" y="150" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">S</text>
+            <text x="150" y="83" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">E</text>
+            <text x="9" y="83" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">W</text>
+          </g>
+          <circle cx="79" cy="79" r="6.5" fill="#3858c0" opacity=".3"/>
+          <circle cx="79" cy="79" r="4" fill="#5878d8"/>
+          <circle cx="79" cy="79" r="1.8" fill="#fff" opacity=".9"/>
+        </svg>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section wx-items">
+        <div class="sec-hdr">At your location</div>
+        <div class="wx-item"><div class="wx-val">70°F</div><div class="wx-lbl">Temperature</div></div>
+        <div class="wx-item"><div class="wx-val">8%</div><div class="wx-lbl">Rain likelihood</div></div>
+        <div class="wx-item">
+          <div class="wx-val">10 mi</div><div class="wx-lbl">Visibility</div>
+          <div class="vis-bar-bg"><div class="vis-bar-fill" style="width:67%;background:#9c3480"></div></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section cloud-section">
+        <div class="sec-hdr">Cloud cover · 20 mi NW</div>
+        <div class="cloud-rows">
+          <div class="cloud-row"><span class="ct">High</span><div class="cb-bg"><div class="cb-fill" style="width:55%"></div></div><span class="cp">55%</span></div>
+          <div class="cloud-row"><span class="ct">Mid</span><div class="cb-bg"><div class="cb-fill" style="width:25%"></div></div><span class="cp">25%</span></div>
+          <div class="cloud-row"><span class="ct">Low</span><div class="cb-bg"><div class="cb-fill" style="width:18%"></div></div><span class="cp">18%</span></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section fog-section">
+        <div class="sec-hdr">Fog likelihood</div>
+        <div class="fog-risk low">Low</div>
+        <div class="fog-rows">
+          <div class="fog-row"><span class="fog-lbl">Dew point</span><span class="fog-val">44°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Humidity</span><span class="fog-val">40%</span></div>
+          <div class="fog-row"><span class="fog-lbl">Temp spread</span><span class="fog-val">26°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Wind</span><span class="fog-val">10 mph SW</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Moonrise Friday ─────────────────────────────────────────────── -->
+  <div class="tile t-moon">
+    <div class="tile-header">
+      <div class="title-left">
+        <span class="ev-icon">🌕</span>
+        <span class="ev-title">Moonrise, Friday Night,&ensp;<span class="times">10:12 PM &ndash; 10:19 PM</span></span>
+        <span class="badge prime">Prime</span>
+      </div>
+      <div class="score-badge"><div class="score-num" style="color:#b0b030">6.5</div><div class="score-sub">/ 10</div></div>
+    </div>
+    <div class="tile-body">
+      <div class="map-col">
+        <svg viewBox="0 0 158 158" width="154" height="154">
+          <defs><clipPath id="c-mr-fri"><circle cx="79" cy="79" r="74"/></clipPath></defs>
+          <circle cx="79" cy="79" r="75" fill="#1a1e32" stroke="#2e3460" stroke-width="2"/>
+          <g clip-path="url(#c-mr-fri)">
+            <circle cx="79" cy="79" r="25" fill="none" stroke="#252a44" stroke-width="1"/>
+            <circle cx="79" cy="79" r="50" fill="none" stroke="#252a44" stroke-width="1"/>
+            <circle cx="79" cy="79" r="72" fill="none" stroke="#252a44" stroke-width="1"/>
+            <line x1="79" y1="5" x2="79" y2="153" stroke="#20263e" stroke-width=".8"/>
+            <line x1="5" y1="79" x2="153" y2="79" stroke="#20263e" stroke-width=".8"/>
+            <!-- azimuth 84° → rotate -6° -->
+            <g transform="rotate(-6,79,79)">
+              <line x1="79" y1="79" x2="146" y2="79" stroke="#3c5aaa" stroke-width="2" stroke-dasharray="7,4" opacity=".9"/>
+              <polygon points="150,79 139,73.5 139,84.5" fill="#3c5aaa" opacity=".9"/>
+              <text x="114" y="72" fill="#3c5aaa" font-size="10" text-anchor="middle" font-family="sans-serif" opacity=".85">20 mi</text>
+            </g>
+            <text x="79" y="17" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">N</text>
+            <text x="79" y="150" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">S</text>
+            <text x="150" y="83" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">E</text>
+            <text x="9" y="83" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">W</text>
+          </g>
+          <circle cx="79" cy="79" r="6.5" fill="#3050a0" opacity=".3"/>
+          <circle cx="79" cy="79" r="4" fill="#4868c8"/>
+          <circle cx="79" cy="79" r="1.8" fill="#fff" opacity=".9"/>
+        </svg>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section wx-items">
+        <div class="sec-hdr">At your location</div>
+        <div class="wx-item"><div class="wx-val">61°F</div><div class="wx-lbl">Temperature</div></div>
+        <div class="wx-item"><div class="wx-val">6%</div><div class="wx-lbl">Rain likelihood</div></div>
+        <div class="wx-item">
+          <div class="wx-val">9 mi</div><div class="wx-lbl">Visibility</div>
+          <div class="vis-bar-bg"><div class="vis-bar-fill" style="width:60%;background:#3c5aaa"></div></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section cloud-section">
+        <div class="sec-hdr">Cloud cover · 20 mi E</div>
+        <div class="cloud-rows">
+          <div class="cloud-row"><span class="ct">High</span><div class="cb-bg"><div class="cb-fill" style="width:50%"></div></div><span class="cp">50%</span></div>
+          <div class="cloud-row"><span class="ct">Mid</span><div class="cb-bg"><div class="cb-fill" style="width:22%"></div></div><span class="cp">22%</span></div>
+          <div class="cloud-row"><span class="ct">Low</span><div class="cb-bg"><div class="cb-fill" style="width:30%"></div></div><span class="cp">30%</span></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section fog-section">
+        <div class="sec-hdr">Fog likelihood</div>
+        <div class="fog-risk moderate">Moderate</div>
+        <div class="fog-rows">
+          <div class="fog-row"><span class="fog-lbl">Dew point</span><span class="fog-val">48°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Humidity</span><span class="fog-val">65%</span></div>
+          <div class="fog-row"><span class="fog-lbl">Temp spread</span><span class="fog-val">13°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Wind</span><span class="fog-val">3 mph S</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="tile-moon-bar">
+      <span class="mp-glyph">🌖</span>
+      <div class="mp-info"><div class="mp-name">Waxing Gibbous</div><div class="mp-sub">3 days to Full Moon · Jun 8</div></div>
+      <div class="illum-row">
+        <div class="illum-bg"><div class="illum-fill" style="width:86%"></div></div>
+        <span class="illum-pct" style="color:#4868a8">86% lit</span>
+      </div>
+    </div>
+  </div>
+</div><!-- /tomorrow -->
+
+
+<!-- ════════════════════════════════════════
+     SAT · Jun 6
+════════════════════════════════════════ -->
+<div class="day-group">
+  <div class="day-hdr">Sat, Jun 6 &nbsp;·&nbsp; 2 events &nbsp;·&nbsp; within 48-hour window</div>
+
+  <!-- Sunrise Saturday ────────────────────────────────────────────── -->
+  <div class="tile t-sunrise">
+    <div class="tile-header">
+      <div class="title-left">
+        <span class="ev-icon">🌅</span>
+        <span class="ev-title">Sunrise, Saturday Morning,&ensp;<span class="times">5:04 AM &ndash; 5:41 AM &ndash; 6:19 AM</span></span>
+        <span class="badge prime">Prime</span>
+      </div>
+      <div class="score-badge"><div class="score-num" style="color:#c07828">4.8</div><div class="score-sub">/ 10</div></div>
+    </div>
+    <div class="tile-body">
+      <div class="map-col">
+        <svg viewBox="0 0 158 158" width="154" height="154">
+          <defs><clipPath id="c-sr-sat"><circle cx="79" cy="79" r="74"/></clipPath></defs>
+          <circle cx="79" cy="79" r="75" fill="#1c1a10" stroke="#302818" stroke-width="2"/>
+          <g clip-path="url(#c-sr-sat)">
+            <circle cx="79" cy="79" r="25" fill="none" stroke="#2a2415" stroke-width="1"/>
+            <circle cx="79" cy="79" r="50" fill="none" stroke="#2a2415" stroke-width="1"/>
+            <circle cx="79" cy="79" r="72" fill="none" stroke="#2a2415" stroke-width="1"/>
+            <line x1="79" y1="5" x2="79" y2="153" stroke="#261e10" stroke-width=".8"/>
+            <line x1="5" y1="79" x2="153" y2="79" stroke="#261e10" stroke-width=".8"/>
+            <g transform="rotate(-30,79,79)">
+              <line x1="79" y1="79" x2="146" y2="79" stroke="#9c6c18" stroke-width="2" stroke-dasharray="7,4" opacity=".9"/>
+              <polygon points="150,79 139,73.5 139,84.5" fill="#9c6c18" opacity=".9"/>
+              <text x="114" y="72" fill="#9c6c18" font-size="10" text-anchor="middle" font-family="sans-serif" opacity=".85">20 mi</text>
+            </g>
+            <text x="79" y="17" fill="#545870" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">N</text>
+            <text x="79" y="150" fill="#545870" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">S</text>
+            <text x="150" y="83" fill="#545870" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">E</text>
+            <text x="9" y="83" fill="#545870" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">W</text>
+          </g>
+          <circle cx="79" cy="79" r="6.5" fill="#905c10" opacity=".3"/>
+          <circle cx="79" cy="79" r="4" fill="#c08030"/>
+          <circle cx="79" cy="79" r="1.8" fill="#fff" opacity=".9"/>
+        </svg>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section wx-items">
+        <div class="sec-hdr">At your location</div>
+        <div class="wx-item"><div class="wx-val">51°F</div><div class="wx-lbl">Temperature</div></div>
+        <div class="wx-item"><div class="wx-val">18%</div><div class="wx-lbl">Rain likelihood</div></div>
+        <div class="wx-item">
+          <div class="wx-val">6 mi</div><div class="wx-lbl">Visibility</div>
+          <div class="vis-bar-bg"><div class="vis-bar-fill" style="width:40%;background:#9c6c18"></div></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section cloud-section">
+        <div class="sec-hdr">Cloud cover · 20 mi NE</div>
+        <div class="cloud-rows">
+          <div class="cloud-row"><span class="ct">High</span><div class="cb-bg"><div class="cb-fill" style="width:65%"></div></div><span class="cp">65%</span></div>
+          <div class="cloud-row"><span class="ct">Mid</span><div class="cb-bg"><div class="cb-fill" style="width:40%"></div></div><span class="cp">40%</span></div>
+          <div class="cloud-row"><span class="ct">Low</span><div class="cb-bg"><div class="cb-fill" style="width:22%"></div></div><span class="cp">22%</span></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section fog-section">
+        <div class="sec-hdr">Fog likelihood</div>
+        <div class="fog-risk moderate">Moderate</div>
+        <div class="fog-rows">
+          <div class="fog-row"><span class="fog-lbl">Dew point</span><span class="fog-val">44°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Humidity</span><span class="fog-val">72%</span></div>
+          <div class="fog-row"><span class="fog-lbl">Temp spread</span><span class="fog-val">7°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Wind</span><span class="fog-val">2 mph calm</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Moonset Saturday ────────────────────────────────────────────── -->
+  <div class="tile t-moon">
+    <div class="tile-header">
+      <div class="title-left">
+        <span class="ev-icon">🌘</span>
+        <span class="ev-title">Moonset, Saturday Morning,&ensp;<span class="times">9:00 AM &ndash; 9:07 AM</span></span>
+        <span class="badge dim">Daylit</span>
+      </div>
+      <div class="score-badge"><div class="score-num" style="color:#c07828">5.2</div><div class="score-sub">/ 10</div></div>
+    </div>
+    <div class="tile-body">
+      <div class="map-col">
+        <svg viewBox="0 0 158 158" width="154" height="154">
+          <defs><clipPath id="c-ms-sat"><circle cx="79" cy="79" r="74"/></clipPath></defs>
+          <circle cx="79" cy="79" r="75" fill="#1a1e32" stroke="#2e3460" stroke-width="2"/>
+          <g clip-path="url(#c-ms-sat)">
+            <circle cx="79" cy="79" r="25" fill="none" stroke="#252a44" stroke-width="1"/>
+            <circle cx="79" cy="79" r="50" fill="none" stroke="#252a44" stroke-width="1"/>
+            <circle cx="79" cy="79" r="72" fill="none" stroke="#252a44" stroke-width="1"/>
+            <line x1="79" y1="5" x2="79" y2="153" stroke="#20263e" stroke-width=".8"/>
+            <line x1="5" y1="79" x2="153" y2="79" stroke="#20263e" stroke-width=".8"/>
+            <!-- azimuth 276° → rotate 186° -->
+            <g transform="rotate(186,79,79)">
+              <line x1="79" y1="79" x2="146" y2="79" stroke="#3c5aaa" stroke-width="2" stroke-dasharray="7,4" opacity=".9"/>
+              <polygon points="150,79 139,73.5 139,84.5" fill="#3c5aaa" opacity=".9"/>
+              <text x="114" y="72" fill="#3c5aaa" font-size="10" text-anchor="middle" font-family="sans-serif" opacity=".85">20 mi</text>
+            </g>
+            <text x="79" y="17" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">N</text>
+            <text x="79" y="150" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">S</text>
+            <text x="150" y="83" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">E</text>
+            <text x="9" y="83" fill="#505878" font-size="11" text-anchor="middle" font-family="sans-serif" font-weight="600">W</text>
+          </g>
+          <circle cx="79" cy="79" r="6.5" fill="#3050a0" opacity=".3"/>
+          <circle cx="79" cy="79" r="4" fill="#4868c8"/>
+          <circle cx="79" cy="79" r="1.8" fill="#fff" opacity=".9"/>
+        </svg>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section wx-items">
+        <div class="sec-hdr">At your location</div>
+        <div class="wx-item"><div class="wx-val">56°F</div><div class="wx-lbl">Temperature</div></div>
+        <div class="wx-item"><div class="wx-val">16%</div><div class="wx-lbl">Rain likelihood</div></div>
+        <div class="wx-item">
+          <div class="wx-val">7 mi</div><div class="wx-lbl">Visibility</div>
+          <div class="vis-bar-bg"><div class="vis-bar-fill" style="width:47%;background:#3c5aaa"></div></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section cloud-section">
+        <div class="sec-hdr">Cloud cover · 20 mi W</div>
+        <div class="cloud-rows">
+          <div class="cloud-row"><span class="ct">High</span><div class="cb-bg"><div class="cb-fill" style="width:55%"></div></div><span class="cp">55%</span></div>
+          <div class="cloud-row"><span class="ct">Mid</span><div class="cb-bg"><div class="cb-fill" style="width:40%"></div></div><span class="cp">40%</span></div>
+          <div class="cloud-row"><span class="ct">Low</span><div class="cb-bg"><div class="cb-fill" style="width:25%"></div></div><span class="cp">25%</span></div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="data-section fog-section">
+        <div class="sec-hdr">Fog likelihood</div>
+        <div class="fog-risk moderate">Moderate</div>
+        <div class="fog-rows">
+          <div class="fog-row"><span class="fog-lbl">Dew point</span><span class="fog-val">47°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Humidity</span><span class="fog-val">70%</span></div>
+          <div class="fog-row"><span class="fog-lbl">Temp spread</span><span class="fog-val">9°F</span></div>
+          <div class="fog-row"><span class="fog-lbl">Wind</span><span class="fog-val">3 mph SW</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="tile-moon-bar">
+      <span class="mp-glyph">🌕</span>
+      <div class="mp-info"><div class="mp-name">Waxing Gibbous → Full in 2 days</div><div class="mp-sub">Sets 2h 41m after sunrise · pale sky</div></div>
+      <div class="illum-row">
+        <div class="illum-bg"><div class="illum-fill" style="width:92%"></div></div>
+        <span class="illum-pct" style="color:#4868a8">92% lit</span>
+      </div>
+    </div>
+  </div>
+</div><!-- /sat -->
+
+<footer>
+  <span>Solar: USNO · sunrise-sunset.org</span>
+  <span>Lunar: USNO Astronomical Applications</span>
+  <span>Weather: Open-Meteo · Denver, CO</span>
+  <span>Cloud & fog: Tomorrow.io forecast at event azimuth point</span>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  const LAT = 39.7392, LON = -104.9903;
+  const pinIcon = L.divIcon({
+    className: '',
+    html: `<div style="width:14px;height:14px;background:#4870e0;border:2.5px solid #96b0f0;border-radius:50%;box-shadow:0 0 10px rgba(72,112,224,.65);cursor:grab"></div>`,
+    iconSize: [14,14], iconAnchor: [7,7]
+  });
+  const map = L.map('location-map', { zoomControl: true }).setView([LAT, LON], 11);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    subdomains: 'abcd', maxZoom: 19
+  }).addTo(map);
+  const marker = L.marker([LAT, LON], { icon: pinIcon, draggable: true }).addTo(map);
+
+  function updateCoords(lat, lon) {
+    document.getElementById('lat-val').textContent = Math.abs(lat).toFixed(4) + (lat >= 0 ? '°N' : '°S');
+    document.getElementById('lon-val').textContent = Math.abs(lon).toFixed(4) + (lon >= 0 ? '°E' : '°W');
+  }
+  function reverseGeocode(lat, lon) {
+    fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`)
+      .then(r => r.json())
+      .then(d => {
+        if (!d || !d.address) return;
+        const a = d.address;
+        const s = [a.city || a.town || a.village, a.state, a.country_code?.toUpperCase()].filter(Boolean).join(', ');
+        document.getElementById('addr-input').value = s || d.display_name.split(',').slice(0,2).join(',').trim();
+      }).catch(() => {});
+  }
+  marker.on('dragend', e => { const p = e.target.getLatLng(); updateCoords(p.lat, p.lng); reverseGeocode(p.lat, p.lng); });
+  document.getElementById('addr-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const q = document.getElementById('addr-input').value.trim();
+    if (!q) return;
+    fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1`)
+      .then(r => r.json())
+      .then(data => {
+        if (!data || !data.length) return;
+        const lat = parseFloat(data[0].lat), lon = parseFloat(data[0].lon);
+        map.setView([lat, lon], 11); marker.setLatLng([lat, lon]); updateCoords(lat, lon);
+      }).catch(() => {});
+  });
+})();
+</script>
+</body>
+</html>

@@ -38,6 +38,8 @@ import { weeklySummary } from "./weeklySummary";
 import { useMorningWeather } from "./useMorningWeather";
 import { mergeGarmin, validActivities } from "./garmin";
 import { importAdvanced, mergePublicHistory } from "./historyRefresh";
+import { savedLocation } from "../../photo-planning/app/lib/location";
+import { DISTANCE_OPTIONS, RPE_OPTIONS, TIME_OPTIONS, fetchWeather, sameValue, suggestedStart, withCurrent } from "./logWeather";
 
 function compactTitle(s: Session) {
   if (s.attempt) return s.attempt;
@@ -53,6 +55,18 @@ function compactTitle(s: Session) {
   return (s.murphMinutes ?? 0)>0 ? "Easy+" : "Easy";
 }
 function sMiles(s: Session) { return s.miles ? ` · ${s.miles} planned miles` : ""; }
+// Garmin imports pre-fill notes with boilerplate; the "what I did" box treats it as empty.
+const AUTO_NOTE = "Imported from Garmin. Review against:";
+function isAutoNote(notes: string) { return notes.startsWith(AUTO_NOTE); }
+function planSummary(s: Session, morning: string) {
+  const parts: string[] = [];
+  if (s.kind !== "rest" && !s.trip) parts.push(s.startTime ?? morning);
+  if (s.minutes) parts.push(`about ${s.minutes} min`);
+  if (s.miles) parts.push(`${s.miles} mi`);
+  return parts.join(" · ");
+}
+// Fields owned by Garmin imports; newly imported values are taken in unless edited by hand.
+const GARMIN_KEYS = ["garmin", "garminIds", "minutes", "miles", "avgHr", "maxHr", "runMinutes", "strengthMinutes", "rpe"] as const;
 
 const STORAGE_KEY = "brooksl.training.v1";
 const CALENDAR_START = "2026-11-01";
@@ -156,7 +170,7 @@ export default function TrainingDashboard() {
   const [tab, setTab] = useState<"week" | "roadmap" | "journal" | "settings">(
     "week",
   );
-  const [detailOnly, setDetailOnly] = useState(false);
+  const [numbersOpen, setNumbersOpen] = useState(false);
   const [calendarFocus, setCalendarFocus] = useState(CALENDAR_START);
   const calendarRef = useRef<HTMLDivElement>(null);
   const {weather, message:weatherMessage} = useMorningWeather(data.settings.morning);
@@ -173,6 +187,13 @@ export default function TrainingDashboard() {
   const fileRef = useRef<HTMLInputElement>(null);
   const restoreRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  // The entry as last loaded or synced from storage; used to spot unsaved edits
+  // and to take in new Garmin data without overwriting what was typed.
+  const baselineRef = useRef<Workout | null>(null);
+  const knownIdsRef = useRef<Set<string>>(new Set());
+  const [weatherNote, setWeatherNote] = useState("");
+  const weatherManualRef = useRef(false);
+  const skipWeatherKeyRef = useRef("");
   useEffect(() => {
     const now = localDate();
     setToday(now);
@@ -332,18 +353,97 @@ export default function TrainingDashboard() {
       dialogRef.current?.showModal();
     } else dialogRef.current?.close();
   }, [selected]);
+  // Fill in the weather for the start time (and again if the time or date changes).
+  useEffect(() => {
+    if (!selected || !editing?.startTime) return;
+    const key = `${editing.date}|${editing.startTime}`;
+    if (key === skipWeatherKeyRef.current) return;
+    if (weatherManualRef.current && editing.weather) return;
+    const place = savedLocation();
+    if (!place) { setWeatherNote("Turn on location to auto-fill"); return; }
+    const controller = new AbortController();
+    setWeatherNote("Loading weather…");
+    fetchWeather(place.lat, place.lng, editing.date, editing.startTime, controller.signal).then((text) => {
+      if (controller.signal.aborted) return;
+      if (!text) { setWeatherNote("Weather unavailable. Type it in"); return; }
+      setWeatherNote("");
+      setEditing((cur) => cur && `${cur.date}|${cur.startTime}` === key ? { ...cur, weather: text } : cur);
+    }).catch(() => { if (!controller.signal.aborted) setWeatherNote("Weather unavailable. Type it in"); });
+    return () => controller.abort();
+    // Runs when the start time or date changes, not on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, editing?.date, editing?.startTime]);
+  // When a Garmin refresh lands while the popup is open, take the new Garmin data
+  // into the entry without overwriting anything typed or changed by hand.
+  useEffect(() => {
+    if (!editing || !selected) return;
+    const live = editing.id
+      ? data.logs.find((l) => l.id === editing.id)
+      : data.logs.find((l) => l.date === editing.date && !!l.garmin?.length && !l.updatedAt && !knownIdsRef.current.has(l.id));
+    if (!live) return;
+    if (!editing.id) {
+      // New entry: the import created a matching log for the day. Adopt it, keeping the typed notes.
+      knownIdsRef.current.add(live.id);
+      baselineRef.current = { ...live, notes: "" };
+      setEditing({ ...live, notes: editing.notes });
+      setTimeText(live.minutes ? secondsLabel(live.minutes) : "");
+      return;
+    }
+    const base = baselineRef.current;
+    if (!base || base.id !== live.id) return;
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const patch: Record<string, unknown> = {};
+    const nextBase: Record<string, unknown> = { ...base };
+    for (const key of GARMIN_KEYS) {
+      if (same(live[key], base[key])) continue;
+      nextBase[key] = live[key];
+      if (same(editing[key], base[key])) patch[key] = live[key];
+    }
+    if (!Object.keys(nextBase).length || same(nextBase, base)) return;
+    baselineRef.current = nextBase as Workout;
+    if (Object.keys(patch).length) {
+      setEditing({ ...editing, ...patch } as Workout);
+      if ("minutes" in patch) setTimeText(live.minutes ? secondsLabel(live.minutes) : "");
+    }
+    // Runs when imported data changes, not on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.logs]);
   function openLog(s: Session, existing?: Workout) {
+    const entry = existing ?? {
+      ...blankLog(s),
+      partition: data.settings.partition,
+      // New entries start an hour ago (today) or at the planned time (other days).
+      startTime: s.date === localDate() ? suggestedStart() : (s.startTime ?? data.settings.morning),
+    };
     setTimeText(existing?.minutes ? secondsLabel(existing.minutes) : "");
-    setDetailOnly(false);
-    setEditing(
-      existing ?? { ...blankLog(s), partition: data.settings.partition },
-    );
+    setEditing(entry);
+    baselineRef.current = entry;
+    knownIdsRef.current = new Set(data.logs.map((l) => l.id));
+    // Saved entries keep their weather until the date or start time changes.
+    weatherManualRef.current = !!existing?.weather;
+    skipWeatherKeyRef.current = existing ? `${existing.date}|${existing.startTime ?? ""}` : "";
+    setWeatherNote("");
+    setNumbersOpen(false);
     setSelected(s);
+  }
+  const isDirty = !!editing && JSON.stringify(editing) !== JSON.stringify(baselineRef.current);
+  function switchEntry(s: Session, existing?: Workout) {
+    if (isDirty && !window.confirm("Discard what you've typed for this entry?")) return;
+    openLog(s, existing);
   }
   function saveLog(e: FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    const log = { ...editing, id: editing.id || crypto.randomUUID(), updatedAt: new Date().toISOString() };
+    const log = {
+      ...editing,
+      title: editing.title.trim() || selected?.title || "Workout",
+      date: editing.date || selected?.date || localDate(),
+      notes: isAutoNote(editing.notes) ? "" : editing.notes,
+      startTime: editing.startTime || undefined,
+      weather: editing.weather?.trim() || undefined,
+      id: editing.id || crypto.randomUUID(),
+      updatedAt: new Date().toISOString(),
+    };
     persist({
       ...data,
       logs: [...data.logs.filter((l) => l.id !== log.id), log],
@@ -422,9 +522,11 @@ export default function TrainingDashboard() {
   useEffect(()=>{
     if(ready && tab==="week") scrollToDate(calendarFocus);
   },[ready,tab,calendarFocus,data.trips]);
-  function openDetails(s: Session) { setEditing(null); setDetailOnly(true); setSelected(s); }
+  function openDetails(s: Session) { openLog(s, data.logs.find((l) => l.date === s.date)); }
 
   const results = goalResults(data.logs);
+  const dayLogs = selected ? data.logs.filter((l) => l.date === selected.date) : [];
+  const refreshBusy = requestBusy || !!pendingRefresh || syncBusy;
 
   function updateSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
     if (key === "morning" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(value))) {
@@ -1216,194 +1318,202 @@ export default function TrainingDashboard() {
         onCancel={() => setSelected(null)}
         onClose={() => setSelected(null)}
       >
-        {selected && detailOnly && <div>
-          <div className={styles.dialogHeader}><div><p className={styles.eyebrow}>{displayDate(selected.date, {weekday:"long", month:"long",day:"numeric"})}</p><h2>{selected.title}</h2></div><button type="button" aria-label="Close workout details" onClick={()=>setSelected(null)}>✕</button></div>
-          <div className={styles.workoutDetails}>
-            <dl><dt>Start / time</dt><dd>{selected.startTime??data.settings.morning} · approximately {selected.minutes} minutes{sMiles(selected)}</dd>
-            <dt>Goal</dt><dd>{selected.goal}</dd><dt>Effort / RPE</dt><dd>{selected.rpe}</dd><dt>Heart rate</dt><dd>{selected.heartRate}</dd></dl>
-            {!!weightsByDate.get(selected.date)?.length && <section className={styles.recordedWeights} aria-label="Recorded Garmin weigh-ins">
-              <h3>Recorded weight · Garmin</h3>
-              {weightsByDate.get(selected.date)!.map(w=><p key={w.id}><strong>{w.pounds.toFixed(1)} lb</strong>{" · "}<time dateTime={w.measuredAt}>{new Date(w.measuredAt).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:"America/New_York",timeZoneName:"short"})}</time></p>)}
-            </section>}
-            <h3>What to do</h3><p>{selected.detail}</p>
-            <h3>Your record</h3>
-            {data.logs.filter(l=>l.date===selected.date).map(l=><button type="button" key={l.id} className={styles.loggedButton} onClick={()=>openLog(selected,l)}>{l.title}{l.garmin?.length ? ` · Garmin (${[...new Set(l.garmin.map(a=>a.device))].join(", ")})` : ""} · {l.minutes ? secondsLabel(l.minutes) : "No time"} · {l.miles.toFixed(2)} mi · {l.rpe ? `RPE ${l.rpe}` : "RPE not logged"} · Edit</button>)}
-            {!data.logs.some(l=>l.date===selected.date) && <p>No workout logged yet.</p>}
-          </div>
-          <div className={styles.dialogFooter}><span>Log what you actually did.</span><button type="button" className={styles.primaryButton} onClick={()=>openLog(selected)}>Log this workout ＋</button></div>
-        </div>}
-        {editing && !detailOnly && (
-          <form onSubmit={saveLog}>
+        {editing && selected && (
+          <form onSubmit={saveLog} onInvalidCapture={() => setNumbersOpen(true)} className={styles.quickLog}>
             <div className={styles.dialogHeader}>
               <div>
-                <p className={styles.eyebrow}>WRITE IT DOWN</p>
-                <h2>{editing.id ? "Edit your workout" : "Log your morning"}</h2>
+                <p className={styles.eyebrow}>{displayDate(selected.date, {weekday:"long", month:"long", day:"numeric"})}</p>
+                <h2>{selected.title}</h2>
               </div>
-              <button
-                type="button"
-                aria-label="Close workout form"
-                onClick={() => setSelected(null)}
-              >
-                ✕
-              </button>
+              <button type="button" aria-label="Close workout" onClick={() => setSelected(null)}>✕</button>
             </div>
-            {selected && <div className={styles.logPlan}><strong>Planned: {selected.title}</strong><p>{selected.rpe} · {selected.heartRate}</p></div>}
-            {!!editing.garmin?.length && <div className={styles.logPlan}>
-              <strong>Data from Garmin · review before marking completed</strong>
-              {editing.garmin.map(a=><p key={a.id}>{a.name} ({a.device}) · {secondsLabel(a.minutes)} · {a.miles.toFixed(2)} mi{a.avgHr ? ` · ${a.avgHr} bpm avg` : ""}{a.maxHr ? ` · ${a.maxHr} bpm max` : ""}<br/>Matched to {displayDate(a.date)}. Reps, vest, and completion are yours to confirm.</p>)}
-              <small>Insights derived in part from Garmin device-sourced data.</small>
-            </div>}
-            <div className={styles.formGrid}>
-              <label className={styles.fullWidth}>
-                Workout
+
+            {(dayLogs.length > 1 || (dayLogs.length > 0 && !editing.id)) && (
+              <div className={styles.dayEntries}>
+                {dayLogs.map((l) => (
+                  <button type="button" key={l.id} aria-current={l.id === editing.id ? "true" : undefined}
+                    className={l.id === editing.id ? styles.dayEntryActive : ""} onClick={() => switchEntry(selected, l)}>{l.title}</button>
+                ))}
+              </div>
+            )}
+
+            <section className={styles.planCard} aria-label="Planned workout">
+              <p className={styles.planMeta}><span className={styles.planLabel}>PLANNED</span> {planSummary(selected, data.settings.morning) || "Nothing planned"}</p>
+              {selected.goal && <p className={styles.planGoal}>{selected.goal}</p>}
+              <details className={styles.planDetails}>
+                <summary>Full workout details</summary>
+                <dl>
+                  <dt>Start / time</dt><dd>{selected.startTime ?? data.settings.morning} · approximately {selected.minutes} minutes{sMiles(selected)}</dd>
+                  {selected.goal && <><dt>Goal</dt><dd>{selected.goal}</dd></>}
+                  {selected.rpe && <><dt>Effort / RPE</dt><dd>{selected.rpe}</dd></>}
+                  {selected.heartRate && <><dt>Heart rate</dt><dd>{selected.heartRate}</dd></>}
+                </dl>
+                {!!weightsByDate.get(selected.date)?.length && <section className={styles.recordedWeights} aria-label="Recorded Garmin weigh-ins">
+                  <h3>Recorded weight · Garmin</h3>
+                  {weightsByDate.get(selected.date)!.map(w=><p key={w.id}><strong>{w.pounds.toFixed(1)} lb</strong>{" · "}<time dateTime={w.measuredAt}>{new Date(w.measuredAt).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:"America/New_York",timeZoneName:"short"})}</time></p>)}
+                </section>}
+                <h3>What to do</h3>
+                <p>{selected.detail}</p>
+              </details>
+            </section>
+
+            <label className={styles.actualField}>
+              <span>Quick notes</span>
+              <textarea
+                rows={4}
+                maxLength={4000}
+                placeholder="What did you actually do? How did it feel?"
+                value={isAutoNote(editing.notes) ? "" : editing.notes}
+                onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
+              />
+            </label>
+
+            <div className={styles.quickRow}>
+              <label>
+                Start time
+                <input type="time" value={editing.startTime ?? ""} onChange={(e) => setEditing({ ...editing, startTime: e.target.value })} />
+              </label>
+              <label>
+                Weather
                 <input
-                  autoFocus
-                  required
+                  type="text"
                   maxLength={200}
-                  value={editing.title}
-                  onChange={(e) =>
-                    setEditing({ ...editing, title: e.target.value })
-                  }
+                  value={editing.weather ?? ""}
+                  placeholder={weatherNote || "Auto-filled from your location"}
+                  onChange={(e) => { weatherManualRef.current = true; setEditing({ ...editing, weather: e.target.value }); }}
                 />
               </label>
+            </div>
+
+            <div className={styles.quickSelects}>
               <label>
-                Date
-                <input
-                  required
-                  type="date"
-                  value={editing.date}
-                  onChange={(e) =>
-                    setEditing({ ...editing, date: e.target.value })
-                  }
-                />
+                Effort · RPE
+                <select value={editing.rpe} onChange={(e) => setEditing({ ...editing, rpe: Number(e.target.value) })}>
+                  <option value={0}>—</option>
+                  {withCurrent(RPE_OPTIONS, editing.rpe, (v) => `${v}`).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
               </label>
               <label>
-                Type
+                Total time
                 <select
-                  value={editing.kind}
-                  onChange={(e) =>
-                    setEditing({
-                      ...editing,
-                      kind: e.target.value as Workout["kind"],
-                    })
-                  }
+                  value={editing.minutes > 0 ? withCurrent(TIME_OPTIONS, editing.minutes, secondsLabel).find((o) => sameValue(o.value, editing.minutes))?.value : 0}
+                  onChange={(e) => { const minutes = Number(e.target.value); setTimeText(minutes ? secondsLabel(minutes) : ""); setEditing({ ...editing, minutes }); }}
                 >
-                  <option value="run">Run</option>
-                  <option value="strength">Murph / strength</option>
-                  <option value="murph">Murph</option>
-                  <option value="recovery">Recovery</option>
+                  <option value={0}>—</option>
+                  {withCurrent(TIME_OPTIONS, editing.minutes, secondsLabel).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </label>
+              <label>
+                Total distance
+                <select
+                  value={editing.miles > 0 ? withCurrent(DISTANCE_OPTIONS, editing.miles, (v) => `${v.toFixed(2)} mi`).find((o) => sameValue(o.value, editing.miles))?.value : 0}
+                  onChange={(e) => setEditing({ ...editing, miles: Number(e.target.value) })}
+                >
+                  <option value={0}>—</option>
+                  {withCurrent(DISTANCE_OPTIONS, editing.miles, (v) => `${v.toFixed(2)} mi`).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </label>
               <label>
                 Status
-                <select
-                  value={editing.status}
-                  onChange={(e) =>
-                    setEditing({
-                      ...editing,
-                      status: e.target.value as Workout["status"],
-                    })
-                  }
-                >
+                <select value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as Workout["status"] })}>
                   <option value="completed">Completed</option>
                   <option value="modified">Modified</option>
                   <option value="skipped">Skipped</option>
                 </select>
               </label>
-              <label>
-                Murph format
-                <select
-                  value={editing.partition}
-                  onChange={(e) =>
-                    setEditing({
-                      ...editing,
-                      partition: e.target.value as Workout["partition"],
-                    })
-                  }
-                >
-                  <option value="unpartitioned">Unpartitioned</option>
-                  <option value="partitioned">Partitioned</option>
-                </select>
-              </label>
-              <label>
-                Effort · RPE 0–10
-                <input
-                  type="number"
-                  min="0"
-                  max="10"
-                  step="1"
-                  value={editing.rpe || ""}
-                  placeholder="6"
-                  onChange={(e) =>
-                    setEditing({ ...editing, rpe: Number(e.target.value) })
-                  }
-                />
-              </label>
-              <label>Time · minutes:seconds
-                <input type="text" inputMode="text" placeholder="30:00" pattern="[0-9]{1,4}:[0-5][0-9]" value={timeText}
-                  onChange={e=>{const value=e.target.value;setTimeText(value);if(!value)setEditing({...editing,minutes:0});else if(/^\d{1,4}:[0-5]\d$/.test(value)){const [m,s]=value.split(":").map(Number);setEditing({...editing,minutes:m+s/60});}}} />
-              </label>
-              {(
-                [
-
-                  ["miles", "Distance · miles", "0.001"],
-                  ["avgHr", "Average heart rate · bpm", "1"],
-                  ["maxHr", "Maximum heart rate · bpm", "1"],
-                  ["runMinutes", "Running time · minutes", "0.01"],
-                  ["strengthMinutes", "Murph / strength time · minutes", "0.01"],
-                  ["pullups", "Total pull-ups", "1"],
-                  ["pushups", "Total push-ups", "1"],
-                  ["squats", "Total air squats", "1"],
-                  ["vest", "Vest · lb", "0.5"],
-                  ["strictMax", "Best unbroken strict pull-ups", "1"],
-                  ["weight", "Body weight · lb (optional)", "0.1"],
-                ] as const
-              ).map(([key, label, step]) => (
-                <label key={key}>
-                  {label}
-                  <input
-                    type="number"
-                    min="0"
-                    max={key.endsWith("Hr") ? 250 : key.toLowerCase().includes("minutes") ? 1440 : 10000}
-                    step={step}
-                    value={editing[key] || ""}
-                    onChange={(e) =>
-                      setEditing({ ...editing, [key]: Number(e.target.value) })
-                    }
-                  />
-                </label>
-              ))}
-              <p className={`${styles.formHelp} ${styles.fullWidth}`}>
-                Record actual work, not planned work. For a timed 5K/10K,
-                exclude warm-up and cooldown (5K = 3.107 mi; 10K = 6.214 mi).
-                Enter a race time directly, such as 21:45. For Murph, record full distance,
-                reps, vest load, format, and any scaling.
-              </p>
-              <label className={`${styles.checkbox} ${styles.fullWidth}`}>
-                <input
-                  type="checkbox"
-                  checked={editing.scaled}
-                  onChange={(e) =>
-                    setEditing({ ...editing, scaled: e.target.checked })
-                  }
-                />
-                Used assistance, shortened reps, or otherwise scaled Murph
-              </label>
-              <label className={styles.fullWidth}>
-                Private notes · sets, format, recovery
-                <textarea
-                  rows={3}
-                  maxLength={4000}
-                  placeholder="What felt strong? What needs adjusting?"
-                  value={editing.notes}
-                  onChange={(e) =>
-                    setEditing({ ...editing, notes: e.target.value })
-                  }
-                />
-              </label>
             </div>
+
+            <div className={styles.garminBox} aria-label="Garmin data">
+              <div className={styles.garminHead}>
+                <span>
+                  <strong>Garmin</strong>{" · "}
+                  {editing.garmin?.length
+                    ? `${editing.garmin[0].name} · ${secondsLabel(editing.garmin[0].minutes)} · ${editing.garmin[0].miles.toFixed(2)} mi${editing.garmin[0].avgHr ? ` · ${editing.garmin[0].avgHr} bpm` : ""}${editing.garmin.length > 1 ? ` · +${editing.garmin.length - 1} more` : ""}`
+                    : "no activity matched yet"}
+                </span>
+                <button type="button" onClick={() => void requestFreshGarmin()} disabled={refreshBusy} aria-busy={refreshBusy}>
+                  {requestBusy || pendingRefresh ? "Refreshing…" : "↻ Refresh"}
+                </button>
+              </div>
+              {refreshStatus && <p className={styles.garminStatus}>{refreshStatus}</p>}
+              {!!editing.garmin?.length && <small>Insights derived in part from Garmin device-sourced data.</small>}
+            </div>
+
+            <details className={styles.numbersDrawer} open={numbersOpen} onToggle={(e) => setNumbersOpen(e.currentTarget.open)}>
+              <summary>More details · optional</summary>
+              <div className={styles.formGrid}>
+                <label className={styles.fullWidth}>
+                  Workout
+                  <input maxLength={200} value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} />
+                </label>
+                <label>
+                  Date
+                  <input type="date" value={editing.date} onChange={(e) => setEditing({ ...editing, date: e.target.value })} />
+                </label>
+                <label>
+                  Type
+                  <select value={editing.kind} onChange={(e) => setEditing({ ...editing, kind: e.target.value as Workout["kind"] })}>
+                    <option value="run">Run</option>
+                    <option value="strength">Murph / strength</option>
+                    <option value="murph">Murph</option>
+                    <option value="recovery">Recovery</option>
+                  </select>
+                </label>
+                <label>
+                  Murph format
+                  <select value={editing.partition} onChange={(e) => setEditing({ ...editing, partition: e.target.value as Workout["partition"] })}>
+                    <option value="unpartitioned">Unpartitioned</option>
+                    <option value="partitioned">Partitioned</option>
+                  </select>
+                </label>
+                <label>Exact time · minutes:seconds
+                  <input type="text" inputMode="text" placeholder="30:00" pattern="[0-9]{1,4}:[0-5][0-9]" value={timeText}
+                    onChange={e=>{const value=e.target.value;setTimeText(value);if(!value)setEditing({...editing,minutes:0});else if(/^\d{1,4}:[0-5]\d$/.test(value)){const [m,s]=value.split(":").map(Number);setEditing({...editing,minutes:m+s/60});}}} />
+                </label>
+                {(
+                  [
+                    ["miles", "Exact distance · miles", "0.001"],
+                    ["avgHr", "Average heart rate · bpm", "1"],
+                    ["maxHr", "Maximum heart rate · bpm", "1"],
+                    ["runMinutes", "Running time · minutes", "0.01"],
+                    ["strengthMinutes", "Murph / strength time · minutes", "0.01"],
+                    ["pullups", "Total pull-ups", "1"],
+                    ["pushups", "Total push-ups", "1"],
+                    ["squats", "Total air squats", "1"],
+                    ["vest", "Vest · lb", "0.5"],
+                    ["strictMax", "Best unbroken strict pull-ups", "1"],
+                    ["weight", "Body weight · lb (optional)", "0.1"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key}>
+                    {label}
+                    <input
+                      type="number"
+                      min="0"
+                      max={key.endsWith("Hr") ? 250 : key.toLowerCase().includes("minutes") ? 1440 : 10000}
+                      step="any"
+                      value={editing[key] ? Number(editing[key].toFixed(3)) : ""}
+                      onChange={(e) => setEditing({ ...editing, [key]: Number(e.target.value) })}
+                    />
+                  </label>
+                ))}
+                <p className={`${styles.formHelp} ${styles.fullWidth}`}>
+                  Record actual work, not planned work. For a timed 5K/10K, exclude warm-up and cooldown. Choose
+                  the 5K or 10K distance above, or enter an exact race time such as 21:45. For Murph, record
+                  full distance, reps, vest load, format, and any scaling.
+                </p>
+                <label className={`${styles.checkbox} ${styles.fullWidth}`}>
+                  <input type="checkbox" checked={editing.scaled} onChange={(e) => setEditing({ ...editing, scaled: e.target.checked })} />
+                  Used assistance, shortened reps, or otherwise scaled Murph
+                </label>
+              </div>
+            </details>
+
             <div className={styles.dialogFooter}>
-              <span>{cloud ? "Editing unlocked + local backup" : "Local only until editing is unlocked"}</span>
+              <div className={styles.footerNote}>
+                <span>{cloud ? "Editing unlocked + local backup" : "Local only until editing is unlocked"}</span>
+                {!!editing.id && <button type="button" className={styles.linkButton} onClick={() => switchEntry(selected)}>＋ Add another entry</button>}
+              </div>
               <button className={styles.primaryButton} type="submit">
                 Save workout ✓
               </button>
