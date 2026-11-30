@@ -37,7 +37,9 @@ const KOKORO_VOICES: { id: string; label: string }[] = [
   { id: "bm_daniel", label: "Daniel — UK man" },
 ];
 
-const STORAGE_KEY = "brooksl.tts.v1";
+const STORAGE_KEY = "brooksl.tts.v2";
+const BACK = [5, 2];
+const FORWARD = [5, 10, 20];
 
 type Saved = { engine: EngineKind; voice: string; browserVoice: string; speed: number };
 
@@ -80,6 +82,7 @@ export default function TextToSpeech() {
         if (typeof saved.browserVoice === "string") setBrowserVoice(saved.browserVoice);
         if (typeof saved.speed === "number" && saved.speed >= 0.5 && saved.speed <= 2) setSpeed(saved.speed);
       }
+      else if (/iPhone|iPad|iPod/.test(navigator.userAgent)) setEngine("instant");
     } catch { /* ignore corrupt settings */ }
     if (!("speechSynthesis" in window)) {
       setHasBrowserSpeech(false);
@@ -267,12 +270,20 @@ export default function TextToSpeech() {
           >
             {state === "idle" ? "▶ Read aloud" : state === "paused" ? "▶ Resume" : "❚❚ Pause"}
           </button>
-          <button type="button" onClick={() => readerRef.current?.skip(-1)} disabled={!active} aria-label="Previous passage">
-            ⏮ Back
-          </button>
-          <button type="button" onClick={() => readerRef.current?.skip(1)} disabled={!active} aria-label="Next passage">
-            Next ⏭
-          </button>
+          <span className={styles.skips} role="group" aria-label="Skip back">
+            {BACK.map((n) => (
+              <button key={n} type="button" onClick={() => readerRef.current?.skip(-n)} disabled={!active} aria-label={`Back ${n} sentences`}>
+                ⏪ {n}
+              </button>
+            ))}
+          </span>
+          <span className={styles.skips} role="group" aria-label="Skip forward">
+            {FORWARD.map((n) => (
+              <button key={n} type="button" onClick={() => readerRef.current?.skip(n)} disabled={!active} aria-label={`Forward ${n} sentences`}>
+                {n} ⏩
+              </button>
+            ))}
+          </span>
           <button type="button" onClick={() => readerRef.current?.stop()} disabled={!active}>
             ■ Stop
           </button>
@@ -298,8 +309,8 @@ export default function TextToSpeech() {
         {error && <p className={styles.error} role="alert">{error}</p>}
 
         <p className={styles.note}>
-          Tap any passage while reading to jump there. Changing the voice or speed takes effect at the
-          start of the current passage. On phones, keep the screen on while it reads. The natural voices
+          Tap any sentence while reading to jump there, or use the skip buttons. Changing the voice or speed takes effect at the
+          start of the current sentence. On phones, keep the screen on while it reads. The natural voices
           sound human but don&apos;t act out emotion; for more drama you&apos;d add a cloud voice later.
         </p>
       </main>

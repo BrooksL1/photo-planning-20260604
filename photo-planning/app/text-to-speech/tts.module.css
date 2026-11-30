@@ -282,6 +282,25 @@
 .transport button.primary:hover:not(:disabled) {
   background: #e3f6cd;
 }
+.skips {
+  display: inline-flex;
+  gap: 6px;
+}
+.skips button {
+  padding: 12px 11px;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .transport {
+    gap: 8px;
+  }
+  .skips {
+    flex: 1 1 100%;
+  }
+  .skips button {
+    flex: 1;
+  }
+}
 .position {
   margin-left: auto;
   font:

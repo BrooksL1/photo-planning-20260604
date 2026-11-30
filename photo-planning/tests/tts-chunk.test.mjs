@@ -9,13 +9,25 @@ test("empty input yields no chunks", () => {
   assert.deepEqual(splitText("  \n\n "), []);
 });
 
-test("short sentences are packed together up to the limit", () => {
-  assert.deepEqual(splitText("One. Two! Three?", 240), ["One. Two! Three?"]);
-  assert.deepEqual(splitText("Alpha beta. Gamma delta.", 15), ["Alpha beta.", "Gamma delta."]);
+test("each sentence is its own unit, and tiny fragments join the next one", () => {
+  assert.deepEqual(
+    splitText("This is the first sentence. This is the second sentence! And a third, longer one?"),
+    ["This is the first sentence.", "This is the second sentence!", "And a third, longer one?"],
+  );
+  assert.deepEqual(splitText("Dr. Smith went straight home. He slept soundly all night."), [
+    "Dr. Smith went straight home.",
+    "He slept soundly all night.",
+  ]);
+  assert.deepEqual(splitText("One. Two! Three?"), ["One. Two! Three?"]);
 });
 
-test("paragraph breaks always end a chunk", () => {
-  assert.deepEqual(splitText("First para.\n\nSecond para."), ["First para.", "Second para."]);
+test("lines and paragraphs always end a unit", () => {
+  assert.deepEqual(splitText("First para is here.\n\nSecond para is here."), ["First para is here.", "Second para is here."]);
+  assert.deepEqual(splitText("A heading without a period\n- first list item here\n- second list item here"), [
+    "A heading without a period",
+    "- first list item here",
+    "- second list item here",
+  ]);
 });
 
 test("long sentences break at commas then spaces and respect the limit", () => {

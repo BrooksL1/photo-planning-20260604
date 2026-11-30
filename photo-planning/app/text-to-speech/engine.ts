@@ -17,7 +17,7 @@ type Pending = {
 };
 
 // How many chunks past the current one are synthesized ahead of time.
-const LOOKAHEAD = 2;
+const LOOKAHEAD = 3;
 
 // Plays a list of text chunks one after another, either with Kokoro (in a Web
 // Worker, played through Web Audio) or with the browser's built-in speech.
@@ -45,6 +45,7 @@ export class Reader {
     this.chunks = chunks;
     this.index = Math.min(Math.max(from, 0), Math.max(chunks.length - 1, 0));
     if (opts.engine === "hq") this.unlockAudio();
+    else this.markPlayback();
     this.begin();
   }
 
@@ -129,7 +130,11 @@ export class Reader {
       src.onended = null;
       try { src.stop(); } catch { /* already stopped */ }
     }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      const synth = window.speechSynthesis;
+      // Safari drops an utterance spoken right after a needless cancel().
+      if (synth.speaking || synth.pending) synth.cancel();
+    }
     if (this.audio?.state === "suspended" && !this.paused) void this.audio.resume();
   }
 
@@ -138,9 +143,31 @@ export class Reader {
     this.events.state(state);
   }
 
+  // iPhones mute Web Audio when the ringer switch is on silent unless the page
+  // declares itself a "playback" app, and keep the audio context locked until
+  // sound is started inside a tap, so both are handled here.
+  private markPlayback() {
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session) {
+      try { session.type = "playback"; } catch { /* unsupported */ }
+    }
+  }
+
   private unlockAudio() {
-    this.audio ??= new AudioContext();
+    this.markPlayback();
+    if (!this.audio) {
+      const ctx = new AudioContext();
+      // iOS suspends or "interrupts" the context on calls, alarms and tab switches.
+      ctx.onstatechange = () => {
+        if (!this.paused && this.state === "playing" && ctx.state !== "running") void ctx.resume();
+      };
+      this.audio = ctx;
+    }
     void this.audio.resume();
+    const blip = this.audio.createBufferSource();
+    blip.buffer = this.audio.createBuffer(1, 1, this.audio.sampleRate);
+    blip.connect(this.audio.destination);
+    blip.start();
   }
 
   private async runHq(session: number) {
