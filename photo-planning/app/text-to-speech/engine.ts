@@ -11,8 +11,10 @@ export type Events = {
   error(message: string): void;
 };
 
+type Clip = { samples: Float32Array; sampleRate: number };
+
 type Pending = {
-  resolve(audio: { samples: Float32Array; sampleRate: number }): void;
+  resolve(audio: Clip): void;
   reject(error: Error): void;
 };
 
@@ -35,7 +37,7 @@ export class Reader {
   private nextId = 1;
   private audio: AudioContext | null = null;
   private source: AudioBufferSourceNode | null = null;
-  private cache = new Map<number, Promise<AudioBuffer>>();
+  private cache = new Map<number, Promise<Clip>>();
 
   constructor(private events: Events) {}
 
@@ -44,16 +46,24 @@ export class Reader {
     this.opts = opts;
     this.chunks = chunks;
     this.index = Math.min(Math.max(from, 0), Math.max(chunks.length - 1, 0));
-    if (opts.engine === "hq") this.unlockAudio();
-    else this.markPlayback();
+    this.activate();
+  }
+
+  // Must run inside the tap that started playback. Sets up audio so it plays
+  // even when an iPhone's ringer switch is on silent, then (re)starts reading.
+  private activate() {
+    this.markPlayback();
+    if (this.opts.engine === "hq" && !this.viaElement) this.unlockAudio();
     this.begin();
+    if (this.viaElement) this.primeElement();
   }
 
   pause() {
     if (this.state !== "playing" && this.state !== "loading") return;
     this.paused = true;
     if (this.opts.engine === "hq") {
-      void this.audio?.suspend();
+      if (this.viaElement) this.el?.pause();
+      else void this.audio?.suspend();
     } else {
       this.session++;
       window.speechSynthesis.cancel();
@@ -65,15 +75,16 @@ export class Reader {
     if (this.state !== "paused") return;
     this.paused = false;
     if (this.opts.engine === "hq") {
-      void this.audio?.resume();
-      this.setState(this.source ? "playing" : "loading");
+      if (this.viaElement) {
+        if (this.elementDone) void this.el?.play().catch(() => {});
+      } else void this.audio?.resume();
+      this.setState(this.source || this.elementDone ? "playing" : "loading");
     } else {
       this.begin();
     }
   }
 
   stop() {
-    this.keepAlive?.pause();
     this.session++;
     this.paused = false;
     this.halt();
@@ -84,8 +95,7 @@ export class Reader {
   seek(index: number) {
     if (this.state === "idle" || !this.chunks.length) return;
     this.index = Math.min(Math.max(index, 0), this.chunks.length - 1);
-    if (this.opts.engine === "hq") this.unlockAudio();
-    this.begin();
+    this.activate();
   }
 
   skip(delta: number) {
@@ -103,9 +113,9 @@ export class Reader {
   }
 
   dispose() {
-    this.keepAlive?.pause();
     this.session++;
     this.halt();
+    this.el = null;
     this.worker?.terminate();
     this.worker = null;
     void this.audio?.close();
@@ -132,6 +142,10 @@ export class Reader {
       src.onended = null;
       try { src.stop(); } catch { /* already stopped */ }
     }
+    if (this.el && !this.paused) this.el.pause();
+    const done = this.elementDone;
+    this.elementDone = null;
+    done?.();
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       const synth = window.speechSynthesis;
       // Safari drops an utterance spoken right after a needless cancel().
@@ -145,38 +159,34 @@ export class Reader {
     this.events.state(state);
   }
 
-  // iPhones mute Web Audio when the ringer switch is on silent unless the page
-  // declares itself a "playback" app, and keep the audio context locked until
-  // sound is started inside a tap, so both are handled here.
-  // Playing a silent <audio> element makes iOS treat the page as a media player,
-  // which then ignores the ringer switch for Web Audio and speech as well.
-  private keepAlive: HTMLAudioElement | null = null;
-
-  private startKeepAlive() {
-    if (!/iPhone|iPad|iPod/.test(navigator.userAgent)) return;
-    if (!this.keepAlive) {
-      const rate = 8000;
-      const bytes = new DataView(new ArrayBuffer(44 + rate));
-      const text = (o: number, t: string) => [...t].forEach((c, i) => bytes.setUint8(o + i, c.charCodeAt(0)));
-      text(0, "RIFF"); bytes.setUint32(4, 36 + rate, true); text(8, "WAVEfmt ");
-      bytes.setUint32(16, 16, true); bytes.setUint16(20, 1, true); bytes.setUint16(22, 1, true);
-      bytes.setUint32(24, rate, true); bytes.setUint32(28, rate, true);
-      bytes.setUint16(32, 1, true); bytes.setUint16(34, 8, true);
-      text(36, "data"); bytes.setUint32(40, rate, true);
-      for (let i = 0; i < rate; i++) bytes.setUint8(44 + i, 128);
-      const el = new Audio(URL.createObjectURL(new Blob([bytes], { type: "audio/wav" })));
-      el.loop = true;
-      this.keepAlive = el;
-    }
-    void this.keepAlive.play().catch(() => {});
-  }
+  // iPhones mute Web Audio (and often speech) when the ringer switch is on
+  // silent, but not audio played through a media element, which is how YouTube
+  // and podcasts stay audible. So on iOS the speech is played through one
+  // <audio> element, started inside the tap, and the page also declares itself
+  // a "playback" app where the browser supports it.
+  private readonly viaElement =
+    typeof navigator !== "undefined" && /iPhone|iPad|iPod/.test(navigator.userAgent);
+  private el: HTMLAudioElement | null = null;
+  private elementDone: (() => void) | null = null;
+  private silentUrl = "";
 
   private markPlayback() {
-    this.startKeepAlive();
     const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
     if (session) {
       try { session.type = "playback"; } catch { /* unsupported */ }
     }
+  }
+
+  // Plays a silent loop in the tap so the element is allowed to play later, and
+  // so the "media" audio session stays active while the voice model works.
+  private primeElement() {
+    if (!this.silentUrl) this.silentUrl = URL.createObjectURL(wav(new Float32Array(8000), 8000));
+    this.el ??= new Audio();
+    const el = this.el;
+    if (this.elementDone) return;
+    el.loop = true;
+    el.src = this.silentUrl;
+    void el.play().catch(() => {});
   }
 
   private unlockAudio() {
@@ -204,10 +214,10 @@ export class Reader {
         this.events.chunk(i);
         this.prune(i);
         for (let k = 1; k <= LOOKAHEAD; k++) this.synthesize(i + k)?.catch(() => {});
-        const buffer = await this.synthesize(i)!;
+        const clip = await this.synthesize(i)!;
         if (session !== this.session) return;
         if (!this.paused) this.setState("playing");
-        await this.play(buffer);
+        await (this.viaElement ? this.playElement(clip) : this.play(this.toBuffer(clip)));
         if (session !== this.session) return;
         this.index = i + 1;
       }
@@ -245,6 +255,36 @@ export class Reader {
     });
   }
 
+  private toBuffer({ samples, sampleRate }: Clip): AudioBuffer {
+    const buffer = this.audio!.createBuffer(1, samples.length, sampleRate);
+    buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
+    return buffer;
+  }
+
+  private playElement(clip: Clip) {
+    return new Promise<void>((resolve, reject) => {
+      const el = this.el!;
+      const url = URL.createObjectURL(wav(clip.samples, clip.sampleRate));
+      const finish = () => {
+        el.onended = null;
+        el.onerror = null;
+        if (this.elementDone === finish) this.elementDone = null;
+        URL.revokeObjectURL(url);
+        resolve();
+      };
+      this.elementDone = finish;
+      el.onended = finish;
+      el.onerror = finish;
+      el.loop = false;
+      el.src = url;
+      if (this.paused) return;
+      el.play().catch(() => {
+        this.elementDone = null;
+        reject(new Error("Your phone blocked the audio. Tap Read aloud again."));
+      });
+    });
+  }
+
   private play(buffer: AudioBuffer) {
     return new Promise<void>((resolve) => {
       const ctx = this.audio!;
@@ -264,7 +304,7 @@ export class Reader {
     for (const i of this.cache.keys()) if (i < current) this.cache.delete(i);
   }
 
-  private synthesize(i: number): Promise<AudioBuffer> | null {
+  private synthesize(i: number): Promise<Clip> | null {
     if (i >= this.chunks.length) return null;
     let promise = this.cache.get(i);
     if (promise) return promise;
@@ -272,14 +312,10 @@ export class Reader {
     const text = this.chunks[i];
     promise = this.loadModel().then(
       () =>
-        new Promise<AudioBuffer>((resolve, reject) => {
+        new Promise<Clip>((resolve, reject) => {
           const id = this.nextId++;
           this.pending.set(id, {
-            resolve: ({ samples, sampleRate }) => {
-              const buffer = this.audio!.createBuffer(1, samples.length, sampleRate);
-              buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
-              resolve(buffer);
-            },
+            resolve,
             reject,
           });
           this.post({ type: "generate", id, text, voice, speed });
@@ -325,4 +361,27 @@ export class Reader {
     });
     return this.modelReady;
   }
+}
+
+// Encodes mono float samples as a 16-bit WAV file.
+function wav(samples: Float32Array, rate: number): Blob {
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const text = (o: number, t: string) => [...t].forEach((c, i) => view.setUint8(o + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const v = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+  }
+  return new Blob([view], { type: "audio/wav" });
 }
