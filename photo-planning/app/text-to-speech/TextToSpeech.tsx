@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { splitText } from "./chunk";
 import { Reader, type EngineKind, type PlayState } from "./engine";
 import styles from "./tts.module.css";
@@ -38,6 +38,8 @@ const KOKORO_VOICES: { id: string; label: string }[] = [
 ];
 
 const STORAGE_KEY = "brooksl.tts.v2";
+const IOS_UA = /iPhone|iPad|iPod/;
+const noSubscribe = () => () => {};
 const BACK = [5, 2];
 const FORWARD = [5, 10, 20];
 
@@ -57,6 +59,7 @@ export default function TextToSpeech() {
   const [download, setDownload] = useState<number | null>(null);
   const [device, setDevice] = useState<"webgpu" | "wasm" | null>(null);
   const [error, setError] = useState("");
+  const isIOS = useSyncExternalStore(noSubscribe, () => IOS_UA.test(navigator.userAgent), () => false);
   const readerRef = useRef<Reader | null>(null);
   const currentRef = useRef<HTMLElement | null>(null);
 
@@ -82,7 +85,7 @@ export default function TextToSpeech() {
         if (typeof saved.browserVoice === "string") setBrowserVoice(saved.browserVoice);
         if (typeof saved.speed === "number" && saved.speed >= 0.5 && saved.speed <= 2) setSpeed(saved.speed);
       }
-      else if (/iPhone|iPad|iPod/.test(navigator.userAgent)) setEngine("instant");
+      else if (IOS_UA.test(navigator.userAgent)) setEngine("instant");
     } catch { /* ignore corrupt settings */ }
     if (!("speechSynthesis" in window)) {
       setHasBrowserSpeech(false);
@@ -306,6 +309,11 @@ export default function TextToSpeech() {
             <span>{modelNote}</span>
           )}
         </div>
+        {isIOS && (
+          <p className={styles.silent}>
+            No sound? Switch your iPhone&apos;s ringer on (no orange showing on the side switch) and turn the volume up.
+          </p>
+        )}
         {error && <p className={styles.error} role="alert">{error}</p>}
 
         <p className={styles.note}>

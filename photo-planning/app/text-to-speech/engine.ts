@@ -73,6 +73,7 @@ export class Reader {
   }
 
   stop() {
+    this.keepAlive?.pause();
     this.session++;
     this.paused = false;
     this.halt();
@@ -102,6 +103,7 @@ export class Reader {
   }
 
   dispose() {
+    this.keepAlive?.pause();
     this.session++;
     this.halt();
     this.worker?.terminate();
@@ -146,7 +148,31 @@ export class Reader {
   // iPhones mute Web Audio when the ringer switch is on silent unless the page
   // declares itself a "playback" app, and keep the audio context locked until
   // sound is started inside a tap, so both are handled here.
+  // Playing a silent <audio> element makes iOS treat the page as a media player,
+  // which then ignores the ringer switch for Web Audio and speech as well.
+  private keepAlive: HTMLAudioElement | null = null;
+
+  private startKeepAlive() {
+    if (!/iPhone|iPad|iPod/.test(navigator.userAgent)) return;
+    if (!this.keepAlive) {
+      const rate = 8000;
+      const bytes = new DataView(new ArrayBuffer(44 + rate));
+      const text = (o: number, t: string) => [...t].forEach((c, i) => bytes.setUint8(o + i, c.charCodeAt(0)));
+      text(0, "RIFF"); bytes.setUint32(4, 36 + rate, true); text(8, "WAVEfmt ");
+      bytes.setUint32(16, 16, true); bytes.setUint16(20, 1, true); bytes.setUint16(22, 1, true);
+      bytes.setUint32(24, rate, true); bytes.setUint32(28, rate, true);
+      bytes.setUint16(32, 1, true); bytes.setUint16(34, 8, true);
+      text(36, "data"); bytes.setUint32(40, rate, true);
+      for (let i = 0; i < rate; i++) bytes.setUint8(44 + i, 128);
+      const el = new Audio(URL.createObjectURL(new Blob([bytes], { type: "audio/wav" })));
+      el.loop = true;
+      this.keepAlive = el;
+    }
+    void this.keepAlive.play().catch(() => {});
+  }
+
   private markPlayback() {
+    this.startKeepAlive();
     const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
     if (session) {
       try { session.type = "playback"; } catch { /* unsupported */ }
