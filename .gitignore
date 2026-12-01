@@ -5,3 +5,7 @@ node_modules/
 .vercel/
 training plan/private/
 .vercel
+
+# local repair backups
+.next-before-repair/
+node_modules-before-repair/
