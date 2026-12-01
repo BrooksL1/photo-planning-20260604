@@ -1,10 +1,15 @@
 import Link from "next/link";
 import styles from "./home.module.css";
 
-function ToolIcon({ kind }: { kind: "sun" | "training" | "photos" | "ruler" | "speech" }) {
+function ToolIcon({ kind }: { kind: "sun" | "training" | "photos" | "ruler" | "speech" | "house" }) {
   return (
     <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-      {kind === "sun" ? (
+      {kind === "house" ? (
+        <>
+          <path d="M8 30 32 10l24 20M14 25v29h36V25M26 54V38h12v16" />
+          <path d="M44 14v7" />
+        </>
+      ) : kind === "sun" ? (
         <>
           <path d="M8 43h48M13 51h38M18 43a14 14 0 0 1 28 0M32 9v8M10 21l6 6M54 21l-6 6" />
           <circle cx="32" cy="31" r="22" strokeDasharray="1 7" opacity=".3" />
@@ -71,8 +76,8 @@ export default function Home() {
         <section id="tools" className={styles.tools} aria-label="Tools">
           <div className={styles.sectionLabel}>
             <span>THE TOOLBOX</span>
-            <span className={styles.desktopCount}>01 — 04</span>
-            <span className={styles.mobileCount}>04 TOOLS / 06 SPACES</span>
+            <span className={styles.desktopCount}>01 — 05</span>
+            <span className={styles.mobileCount}>05 TOOLS / 06 SPACES</span>
           </div>
           <Link
             href="/PhotoPlanning"
@@ -146,6 +151,16 @@ export default function Home() {
             </div>
             <div className={styles.trainingArt} aria-hidden="true"><strong>Aa<span>▸)))</span></strong><span>PASTE IT. HEAR IT.</span></div>
           </Link>
+          <a href="/basement.html" className={`${styles.tool} ${styles.training}`}>
+            <div className={styles.toolIcon}><ToolIcon kind="house" /></div>
+            <div className={styles.toolBody}>
+              <span className={styles.number}>05 / WALK THE PLAN</span>
+              <h2>Basement Walkthrough</h2>
+              <p>A 3D model of the basement floor plan with 9′ clear ceilings. Walk through every room or look down on the whole floor.</p>
+              <span className={styles.open}>Take the tour <span>↗</span></span>
+            </div>
+            <div className={styles.trainingArt} aria-hidden="true"><strong>9′<span>0″</span></strong><span>CLEAR CEILINGS. EVERY ROOM.</span></div>
+          </a>
         </section>
         <footer className={styles.footer}>
           <span>BrooksL.com</span>
