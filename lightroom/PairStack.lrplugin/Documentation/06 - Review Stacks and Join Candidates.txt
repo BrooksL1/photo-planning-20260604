@@ -1,0 +1,125 @@
+STACK HELPER — REVIEW STACKS AND JOIN CANDIDATES
+Version 0.13.0
+
+START A REVIEW
+1. In Library, choose All Photographs or one folder.
+2. Select the stacks to inspect and unstacked versions that might join them.
+   Selecting any stack member includes the complete stack, hidden members too.
+3. Run Stack Helper: Review stacks and find join candidates... in Plug-in Extras.
+4. Choose exact capture timestamp (default) or same whole second; click Preview.
+5. Work through break/add recommendations one stack at a time.
+
+Only stacks represented in the selection are checked or used as join targets.
+Only selected unstacked photos can be added. No catalog-wide search occurs.
+Stacks must remain within one folder even when using All Photographs.
+
+THE REVIEW QUEUE
+The header counts stacks remaining to break and stacks remaining to add to,
+plus approved and skipped recommendations. Valid stacks without additions
+are omitted. Unreadable stack membership is counted separately, never acted on.
+
+Each recommendation shows up to six Lightroom thumbnails in three wide columns
+(three on each of two rows) and each photo's
+capture timestamp, catalog subsecond, structured filename timestamp, camera,
+exposure settings, format, rating, pixel dimensions, file size, and catalog ID.
+Serial numbers remain part of matching but are hidden from the review cards.
+Dimensions and file size appear first in the data below each image. Filename
+labels have two lines and a full-name tooltip. Thumbnail frames are 200 pixels
+tall; scroll the photo area to see the second row when it does not fit.
+Existing top, other members, and possible additions are labeled. Each card
+shows its file type prominently (RAW CR3/DNG, non-RAW JPG/TIFF, etc.) and five
+star icons with filled stars for the actual rating; 0/5 means unrated.
+RAW/DNG thumbnails have red borders; non-RAW thumbnails have yellow borders.
+These display highlights follow your convention without changing catalog labels.
+
+Expected positions show Top/1, Middle/2, Middle/3, Bottom/4 for a four-photo
+result. A split identifies each new stack separately and restarts numbering
+within it. Unmatched members show Expected: Unstacked. Choosing additions
+updates positions and marks unchosen candidates Unstacked (not selected).
+Ambiguous candidates require a choice before showing expected positions.
+The old target top is preserved. Positions preview the proposed order;
+Lightroom may order members below Top differently.
+Previous/Next Photos page larger groups six at a time. Previous/Next Stack
+and the stack menu navigate pending recommendations. Diagnosis and reasons
+appear above the thumbnails. Metadata and long reasons can scroll.
+
+RECOMMEND BREAKING
+The displayed stack fails one or more current matching rules. Read the reasons
+and proposed compatible subgroups. Approve Breaking immediately unstacks it,
+then creates the suggested compatible version stacks. Remaining photos with
+no qualifying partner stay unstacked. The old top stays on top of its family;
+other subgroup tops use your stacking preferences. Ratings stay unchanged.
+
+RECOMMEND ADDING
+A selected unstacked photo matches every existing member of this valid target.
+Choose all compatible additions or one candidate, then Approve Adding.
+The change occurs immediately and preserves the target's existing top.
+Multiple possible target stacks are marked AMBIGUOUS; candidates conflicting
+with each other are ALTERNATIVES. These require an individual choice.
+
+SKIP AND CLOSE
+Skip Stack defers the displayed recommendation for this run, without a catalog
+change or another scan. A new review includes skipped recommendations again.
+Close Review ends browsing without any bulk action. Already approved changes
+remain. Lightroom Undo reverses individual actions.
+
+AFTER APPROVING
+Successful approvals verify complete membership, reread only the changed
+photos, and recheck affected folder/timestamp neighborhoods. Other stacks keep
+their analysis snapshots. All relevant alternative targets and competing
+candidates in those neighborhoods are reconsidered; no catalog-wide search.
+
+Recommendation numbers stay fixed instead of starting over at 1. The heading
+uses the assigned number out of all recommendations discovered this run;
+the Remaining header separately counts pending items. Completed items leave
+the queue. The next pending recommendation follows in the existing order;
+a target with remaining individual additions stays open. Newly discovered
+follow-ups are appended. After the last item, earlier pending items are still
+available. Skipping likewise retains numbering and advances.
+
+A failed or canceled action may have changed the catalog partially, so those
+cases still refresh the full original scope. Live membership/capture guards
+remain before every approval. Unrelated catalog edits made during browsing
+are not automatically rescanned; close and start a new review to include them.
+Review complete appears when nothing remains to act on.
+
+COLLAPSED STACKS
+Review Unstack selects only the existing top. Add selects that top plus new
+photos. Neither needs to select hidden existing members first. Complete stack
+metadata is still verified before commands and after changes. If a new photo
+is filtered out, clear Library/filmstrip filters and retry.
+
+MATCHING RULES
+Exact matching uses Lightroom's full dateTimeOriginal value, including any
+fractional seconds it exposes. Whole-second mode ignores its fractional part.
+Camera models must match; known serials must agree. At least three shared
+settings must match among shutter speed, aperture, ISO, and focal length.
+Any conflicting available setting vetoes a match. Missing data is unknown.
+
+When BOTH filenames start with YYYY-MM-DD HH-MM-SS SSSS, the entire date,
+time, and four-digit fraction must agree. Trailing text/extensions are ignored.
+If either uses another naming convention, capture metadata decides. This
+filename safeguard also applies in whole-second mode. No image comparison is
+performed; dimensions and ratings are displayed for human review only.
+
+GUARDS AND ERRORS
+Approvals require macOS, English Lightroom menus, existing Automation/
+Accessibility permissions, and All Photographs or one folder. Windows and
+other sources can still preview recommendations. Keep Lightroom foreground
+and source/selection stable during an action.
+
+Membership, top, folder, filenames, timestamps, camera settings, and types are
+rechecked after preview and selection retries. Selection mismatch prevents
+the native command. Unstacking and regrouping are separate actions; a failure
+can leave partial completed changes. The review refreshes that state. Inspect
+it before another approval; use Undo for individual changes if needed.
+
+ZERO-SUBSECOND NAME CHECK (0.13.0)
+The review dialog has a checkbox (on by default, remembered): Check stacks with
+zero-subsecond capture times by file name. For photos whose capture time has no
+fractional second, file names are compared. Frame numbers (DSC_1234, IMG_0042,
+P1010234) and full timestamps count as evidence; edit suffixes, extensions and
+prefixes are ignored. DSC_1234.NEF and DSC_1234-Edit.tif are the same photo;
+DSC_1234 and DSC_1235 are different, so the stack is recommended for breaking
+(one stack per name). Names without a recognizable frame number or timestamp
+give no evidence and never trigger a recommendation.

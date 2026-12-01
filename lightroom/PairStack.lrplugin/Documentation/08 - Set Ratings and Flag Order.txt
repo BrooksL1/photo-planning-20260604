@@ -1,0 +1,18 @@
+SET RATINGS WITHIN STACKS (0.12.0)
+Stack Helper: Set ratings within stacks...
+Replaces the former "Rate photos below the top in existing stacks" command.
+Choose one rule:
+  - Raise photos below the top to the top photo's rating (never lowers).
+  - Raise every photo to the stack's highest rating (never lowers; may raise the top).
+  - Set photos below the top to exactly the top photo's rating (can lower).
+  - Set photos below the top to a fixed 0-5 star rating (can lower).
+The top photo changes only in the highest-rating rule. The preview lists every
+change as old -> new stars; Undo reverses the whole change. Selecting any
+member includes the entire stack, including hidden members.
+
+MOVE FLAGGED TO TOP / REJECTED TO BOTTOM
+Stack Helper: Move flagged to top / rejected to bottom...
+  - Flagged to top, rejected to bottom, or both.
+Relative order within each group is kept. Uses the same verified move-to-top
+mechanism as the rating-order command (macOS, All Photographs or one folder).
+Restart Lightroom to register menu changes.

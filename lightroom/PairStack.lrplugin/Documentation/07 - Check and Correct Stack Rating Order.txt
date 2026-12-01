@@ -1,0 +1,61 @@
+STACK HELPER — CHECK AND CORRECT STACK RATING ORDER
+Version 0.13.0
+
+LOAD THE FOURTH COMMAND
+New Lua entry-point files can require a full Lightroom restart. Quit Lightroom
+normally and reopen the same catalog after installing this release. The fourth
+command appears under both Library > Plug-in Extras and File > Plug-in Extras:
+Stack Helper: Check and correct stack rating order...
+
+CHECK YOUR SELECTION
+Select any member of the stacks to inspect. The whole folder stack is checked,
+including collapsed/hidden/unselected members. Selecting multiple members
+checks that stack once. Other catalog stacks are not searched. Unstacked
+photos are skipped; unreadable stack metadata is counted and excluded.
+
+Every position should have a rating at least as high as the one beneath it.
+Five-star photos come first; zero-star/unrated photos come last. Equal-rated
+photos retain their existing relative order, including an already topmost
+photo tied for the highest rating. Camera metadata, file type, filenames,
+and RAW preferences do not affect this command.
+
+The report counts stacks already correct and those needing corrections. It
+shows each member's current position, proposed position, star icons/rating,
+file type, filename, and catalog ID. If all stacks are correct, no correction
+is offered and no native commands are run.
+
+APPLY RATING ORDER
+Use All Photographs or one folder on macOS. Click Apply Rating Order after
+reviewing the report. Cancel checks only and makes no ordering changes.
+Windows and other sources can display the report but cannot apply corrections.
+
+The tool uses Lightroom's existing Move to Top of Stack command to arrange
+members in descending rating order. It keeps the existing stack and membership.
+It does not create new stacks or write star ratings. Collapsed stacks expand
+for moving hidden photos, then collapse again after successful verification.
+Expanded stacks remain expanded. The plugin stays in the current source.
+
+EXAMPLE
+Current: 2 stars, 5 stars, 3 stars, 0 stars.
+Expected: Top/1 = 5, Middle/2 = 3, Middle/3 = 2, Bottom/4 = 0.
+With two 5-star photos, their original relative order is preserved.
+
+VERIFICATION AND PARTIAL RUNS
+Keep Lightroom in the foreground with its source and selection stable. The
+native helper requires English menus and the existing macOS Automation and
+Accessibility permissions. Clear Library/filmstrip filters if needed to select
+individual members after expansion.
+
+Before each action, ratings, files/types, current membership, exact current
+order, source, and singleton selection are rechecked. The complete order is
+verified after every move and again at completion. A successful helper exit
+without the requested positions is treated as a failure.
+
+Cancel using Lightroom's progress indicator. Completed moves remain if an
+error or cancellation occurs. A stack may be partly reordered or left expanded.
+Run this check again to review its current order, or use Lightroom Undo for
+individual actions. Failed clicks are not retried automatically. Native errors
+include their original text and affected photo IDs.
+
+This release passes 252 automated tests. New native ordering commands have
+not been tested against the live Lightroom catalog in this session.

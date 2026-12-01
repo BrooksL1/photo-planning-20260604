@@ -1,0 +1,58 @@
+STACK HELPER — WORKFLOWS AND MATCHING RULES
+Version 0.13.0
+
+CREATE STACKS
+Use All Photographs or one selected folder, then select the photos to scan.
+All Photographs can include multiple folders, but each resulting stack must
+stay within one folder. A folder-source run excludes subfolder photos.
+Collections, Previous Import, and multiple active folders are unsupported.
+
+The plugin scans your selection directly in All Photographs without switching
+sources or moving files. Equal timestamps identify candidates within each
+folder; matching camera identity and capture settings determine the actual
+stack membership. Two or more compatible versions form a proposed stack.
+Different cameras/settings may produce separate stacks at one timestamp.
+Ambiguous members and files with insufficient capture metadata are skipped.
+General filename correlation is not required; two recognizable capture-time
+prefixes must agree. Unselected photos are not searched.
+Videos, virtual copies, and photos without capture timestamps are skipped. A one-photo group counts as unmatched.
+If any member of a timestamp group is already in a folder stack, that entire
+group is skipped; existing stacks are not merged or unstacked.
+
+RAW and JPEG must be separate catalog photos to both be included. A companion
+JPEG sidecar is not a separate stack member.
+
+RATE EXISTING STACKS
+Select any member of an existing folder stack, then run:
+Stack Helper: Set ratings within stacks...
+Selecting one member includes the entire stack, including hidden/unselected
+members. Two-photo and larger stacks are supported. The actual current top
+is preserved, regardless of timestamps or original matching preferences.
+Choose a rating rule (see guide 08), preview, and apply.
+Each stack is processed once even if multiple members were selected.
+Collection-only stacks are not supported.
+
+PROCESSING AND UNDO
+The plugin stays in the current All Photographs or folder view. Keep that
+source and Lightroom's foreground selection stable during processing.
+Every group is fully selected with the chosen top active. Camera identity and
+capture settings are rechecked after preview and before ratings are written.
+The plugin verifies all resulting members and the top before changing any ratings. Metadata
+changes detected after preview stop the run for review.
+
+Cancel using Lightroom's progress indicator. Completed changes remain if you
+cancel or encounter an error. Stack creation and rating changes are separate
+Lightroom actions; Undo reverses individual actions, not the whole batch.
+The last attempted group remains selected. The original selection and module
+are not restored.
+
+REVIEW EXISTING STACKS AND FIND ADDITIONS
+Run Stack Helper: Review stacks and find join candidates... on a selection.
+Every folder stack represented by any selected member is checked in full.
+Selected unstacked photos are compared against valid stacks in that reviewed
+selection. Stacks elsewhere in the catalog are not searched. The command
+shows reasons to examine/split stacks and suggested compatible subgroups.
+Only break/add recommendations enter the queue. Approve Breaking/Adding applies
+the displayed stack action immediately, then updates affected recommendations while retaining the queue
+position and numbering. Failed/partial actions refresh the original scope. Skip defers the current recommendation for this run. Ratings, files, and sources stay
+unchanged. Browsing has no effects. See guide 06.

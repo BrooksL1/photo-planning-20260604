@@ -1,0 +1,78 @@
+STACK HELPER — START HERE
+Version 0.11.0 | October 3, 2026
+
+Stack Helper groups selected versions using matching capture timestamps,
+camera identity, and capture settings. Groups can contain two, three, or more
+photos. Renaming, cropping, resizing, and editing do not prevent matching
+when capture metadata survives. Stripped-metadata files are skipped.
+
+Use All Photographs as usual; you do not need to move files or select their
+folders. Lightroom requires each resulting folder stack's members to reside
+in the same folder. The plugin handles that restriction within All Photographs.
+
+FIRST RUN
+1. In Plug-in Manager, select Stack Helper and click Reload Plug-in, or restart
+   Lightroom Classic. Confirm the plugin is enabled.
+2. In Library Grid, choose All Photographs or one folder in the Folders panel.
+3. Select the photos to scan. Clear filters and expand stacks as needed.
+4. Under Library > Plug-in Extras or File > Plug-in Extras, choose:
+   Stack Helper: Find and stack matching photos...
+5. Keep Exact capture timestamp selected, choose your top/rating preferences,
+   and click Preview. Review every member, then choose Stack Photos.
+
+Keep Lightroom in the foreground during processing. Automatic stacking uses
+macOS and English Lightroom menus. macOS may request Automation permission
+for System Events and Accessibility access for Lightroom Classic.
+
+INSTALLATION
+Keep the whole PairStack.lrplugin folder together. In File > Plug-in Manager,
+choose Add and select it if it is not already installed. When updating another
+copy, replace that copy's files before reloading it.
+
+GUIDES
+02: Settings, top selection, and rating examples.
+03: Matching rules, existing stacks, selection scope, cancellation, and Undo.
+04: Troubleshooting and partial runs.
+05: Implementation, validation, and version history.
+06: Review questionable stacks and find possible additions.
+07: Check and correct descending star order within existing stacks.
+
+NEW REVIEW COMMAND
+Select existing stacks and unstacked photos in All Photographs, then run:
+Stack Helper: Review stacks and find join candidates...
+It shows only break/add recommendations, one stack at a time, with up to six
+thumbnails and metadata. Approve Breaking/Adding acts immediately on macOS
+in All Photographs or one folder. Skip Stack defers an item for this run.
+Close Review finishes; completed changes remain. Ratings stay unchanged.
+The header counts remaining, approved, and skipped recommendations. See guide 06.
+
+The previous two-photo version was reported to work on thousands of photos.
+Version 0.11.0 passes 252 automated tests; the new review workflow
+uses native commands for per-stack approvals. Preview and navigation for 0.8.0 were
+checked in Lightroom; automated tests do not prove real menu timing.
+
+REVIEW CARD HINTS IN 0.9.0
+File type, star rating, and expected final position are shown prominently.
+Red borders identify RAW/DNG; yellow borders identify non-RAW. Split families
+show their own stack number and Top/Middle/Bottom positions. These hints are
+visual only. Lightroom may order members below the chosen Top differently.
+
+REVIEW LAYOUT IN 0.9.1
+Three wide columns, two-line filenames, and taller thumbnails improve image
+and filename visibility. Scroll the photo area for the second row. Pixel
+dimensions and file size are first in the metadata; serial numbers are hidden.
+
+FOURTH COMMAND IN 0.10.0
+Stack Helper: Check and correct stack rating order... checks entire selected
+stacks, including hidden members. Preview current/proposed positions and
+choose Apply Rating Order to place highest stars on top and lowest stars
+on the bottom. Equal stars keep their relative order. Star values stay intact.
+Restart Lightroom to register the newly added command script. See guide 07.
+
+REVIEW CONTINUITY AND NAME IN 0.11.0
+The plugin and all four menu commands now display Stack Helper. Restart
+Lightroom to refresh the menu labels. Keep the existing PairStack.lrplugin
+folder: its registration and preferences are preserved.
+Successful review approvals update only affected recommendations and keep
+stable numbering and your place. Failed/partial actions still fully refresh
+the original scope. Approvals continue to act immediately. See guide 06.

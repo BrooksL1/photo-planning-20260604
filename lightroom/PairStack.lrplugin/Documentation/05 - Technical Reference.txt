@@ -1,0 +1,231 @@
+STACK HELPER — TECHNICAL REFERENCE
+Version 0.11.0 | SDK minimum 6.0
+
+FILES
+Info.lua: plugin identity, menu entries, version.
+PairLogic.lua: pure metadata matching, timestamp grouping, top/rating policies.
+Plugin.lua: dialogs, collection, selection, stack verification, rating writes.
+StackPairs.lua / RatePairs.lua: command entry points (legacy filenames).
+StackMenu.applescript: native Group into Stack menu action on macOS.
+AuditLogic.lua: pure stack validation, compatible subgroup plans, and joins.
+Review.lua: selection scan, six-thumbnail recommendation queue, and approvals.
+ReviewStacks.lua: review command entry point.
+OrderLogic.lua: pure stable descending-rating order and move simulation.
+RatingOrder.lua: selection audit, current/proposed position report, guarded apply.
+CheckStackOrder.lua: fourth command entry point.
+Documentation/: the seven plain-text guides.
+
+NEW STACK PIPELINE
+1. Snapshot selected photos' IDs, paths, original timestamps, formats,
+   ratings, virtual-copy flags, and folder-stack status.
+2. Group candidates by parent folder and dateTimeOriginal (optionally whole
+   second). Skip singletons and groups with already-stacked members.
+3. Normalize camera model/serial (trim, collapse spaces, lowercase). Read
+   cameraModel/cameraSerialNumber through getFormattedMetadata; shutterSpeed,
+   aperture, isoSpeedRating, focalLength through getRawMetadata. Require a
+   camera model and at least three valid positive finite numeric settings.
+4. Compare unique profiles: same model; known serials agree; at least three
+   shared matching settings; no conflicting setting. ISO is exact. Other
+   numeric settings allow 0.1% relative tolerance (absolute floor 1e-9) for
+   serialization differences. Unknown placeholders count as absent.
+5. Exclude profiles bridging mutually incompatible originals. Remaining
+   connected groups are mutually compatible, independent of selection order.
+   Rank members and preview camera evidence, ratings, and skipped reasons.
+6. Check source, folders, timestamps, camera identity, capture settings,
+   ratings, and current stack status.
+7. Select the complete group with its chosen top active; retry up to five
+   seconds. Check the exact selection and reviewed metadata again.
+8. Invoke Photo > Stacking > Group into Stack through AppleScript.
+9. Verify the exact complete membership and chosen top for up to three
+   seconds. Lower member order is left to Lightroom.
+10. Under a catalog write gate, recheck membership/top and all ratings before
+   writing any below-top ratings. New stacks also recheck capture metadata
+   inside the write gate. Only rating metadata is written.
+
+EXISTING STACKS
+Read stackInFolderMembers and stackPositionInFolder to recover actual order.
+Reject missing/duplicate positions or duplicate IDs. Any selected member
+includes the whole stack. Deduplicate stacks by top ID. Verify membership,
+top, and every rating before applying below-top rating changes.
+
+SOURCE AND AUTOMATION
+Like the inspected Any Source AutoStack implementation, new stacking stays
+in the current All Photographs or folder view and selects the complete group.
+It does not switch sources, unstack existing groups, edit the database, or
+remove/reimport photos. The documented SDK provides stack metadata but no
+stack-creation operation, so AppleScript supplies the native menu action.
+The helper requires Lightroom foreground and the English command enabled.
+Selection and the menu invocation are separate operations, so user interaction
+can interfere between checks. Stop and inspect the last group after errors.
+
+PREFERENCES
+higherRated, prefer, fixedRating, ratingMode, existingRatingMode remain.
+groupPrecision stores exact/second for this expanded workflow. Legacy
+precision does not override its new exact default. rawPairOnly is no longer
+used. Capture-metadata matching is always required for new stacks. Stack
+creation and ratings are separate actions, not one atomic Undo.
+
+VALIDATION
+252 Lua tests cover matching, ranking/ratings, All Photographs, selection
+retries, source/metadata changes, cancellation, partial stack results, hidden
+members, audit/join scope, immediate review actions, collapsed-stack top-only
+Unstack, top-plus-candidate Add, six-thumbnail paging, skipped queues, and
+successive approvals. All Lua files pass syntax checks. SDK test doubles do
+not prove real Lightroom menu timing. The installed 0.8.0 preview, navigation,
+and Skip were checked in Lightroom without approving live catalog actions.
+No image pixels are compared.
+
+Run from the source repository:
+  lua lightroom/tests/run.lua
+  find lightroom -name '*.lua' -exec luac -p {} \;
+  osacompile -o /tmp/PairStack-menu-test.scpt lightroom/PairStack.lrplugin/StackMenu.applescript
+
+VERSION HISTORY
+0.1: initial pairs, current-source stacking, and selection retries.
+0.2: groups of any size and all-member rating/verification.
+0.3: camera/capture metadata matching and ambiguity exclusion.
+0.4: stack audit, compatible subgroup suggestions, and join analysis.
+0.5: conditional four-digit structured filename timestamp safeguard.
+0.6: per-stack Lightroom thumbnail and metadata review.
+0.7: immediate approvals, native commands, and refreshed original scope.
+0.8: only pending break/add recommendations; six thumbnails; Skip Stack;
+     remaining/approved/skipped counts; collapsed-stack selection fix.
+
+BURST LIMITATION
+Distinct frames can share all compared metadata if timestamps lack enough
+precision. Multiple RAW members are flagged in the preview, but this cannot
+identify every burst case. Human preview review remains necessary.
+
+REVIEW IMPLEMENTATION
+Review shares Plugin.lua's busy guard with stacking/rating commands. Metadata
+analysis and thumbnail preview work on macOS and Windows. Native approvals
+require macOS and All Photographs or one folder; no source switching occurs.
+
+Selected stacks are deduplicated by actual top ID. Their complete membership
+and order are snapshotted, including collapsed hidden members. Invalid member
+lists are counted separately and never become actionable pages or targets.
+Only selected unstacked photos can become join candidates. Targets must be
+valid represented stacks; candidates must match every member profile.
+
+AuditLogic uses PairLogic.versionMatches: timestamps, folder, camera/serial,
+all available capture settings, and conditional filename timestamp prefixes.
+It excludes videos/virtual copies, collapses profiles for efficient comparisons,
+and yields for cancellation. Invalid stacks get a read-only compatible
+subgroup plan. Ambiguous targets and competing candidates require a choice.
+
+Review shows only break/add pages, problems first, with six catalog_photo
+controls in a four-column/two-row grid. Larger groups page six at a time.
+Bindings update every slot and reset photo paging on target navigation.
+
+Approve buttons close the modal via stopModalWithResult. The async task
+revalidates membership/top, paths, timestamps, capture settings, filenames,
+and photo types. Unstack selects the current top only; Add selects that top
+plus approved new photos. Existing collapsed members are not requested in the
+selection, but full snapshots remain part of validation and completion checks.
+Both selection and active source are checked immediately before native commands.
+
+Break verifies every original member is unstacked before subgroup creation.
+The old top is preserved in its compatible subgroup; other tops follow the
+stacking preferences. Add verifies the entire old-plus-new set and old top.
+Review writes no ratings. Failed or partial actions retain completed changes.
+
+The fixed original photo universe is rescanned after every attempted approval.
+Completed recommendations drop out; changed membership and remaining candidates
+can create new pages. Skip signatures include action, sorted original member
+IDs, and sorted candidate IDs. Skip filters that exact recommendation for this
+run without a rescan or catalog change; a new review resets skipped state.
+Close Review has no batch action. Existing metadata is preserved.
+
+0.8.1 NATIVE READINESS AND DIAGNOSTICS
+Review commands and compatible subgroup recreation use up to 21 read-only
+AppleScript readiness checks with 0.1 seconds between transient failures.
+Only the explicit PAIR_STACK_NOT_READY marker permits retry. Lua revalidates
+source, exact selection, cancellation, and snapshot data before every probe
+and again before the single actual command. No failed click is retried.
+All native calls capture stdout/stderr in a unique temporary file, read it
+using LrFileUtils, and remove it. Errors preserve native text and group IDs.
+200 tests include delayed menus, permanent unavailability, foreground and
+permission failures, changing selection/capture data, and cancellation.
+
+0.9.0 PHOTO CARD HINTS
+Review cards bind explicit type badges, five star icons plus a numeric rating,
+red RAW/DNG or yellow non-RAW thumbnail borders and tinted backgrounds, and
+expected final stack positions. The widened grid has four columns and keeps
+six cards per page (four above, two below). cardSummary and expectedPositions are pure
+helpers. Split position numbering restarts per subgroup, honors the preserved
+old top, and marks excluded members unstacked without mutating the plan.
+Addition positions update with the candidate choice; current positions are
+shown while an ambiguous choice is pending. The native command controls lower
+member order, so positions are explicitly presented as a proposed order.
+210 tests cover card hints, selection-dependent positions, split numbering,
+all rating values, and paging without stale card labels. No catalog labels
+or ratings are written by the hints. The 0.9.0 layout has not been checked
+in the live Lightroom UI; UI automation is unavailable in this session.
+
+0.9.1 REVIEW LAYOUT
+Three columns of 376-pixel cards share the wide review window. Thumbnail
+frames are 370 by 200 pixels plus their colored border. Filename labels have
+two lines and a full-name tooltip. The scrollable photo area retains six
+photos per page; larger cards require scrolling for the second row.
+Serial is hidden only from card text and remains part of matching/guards.
+Pixel dimensions (original source dimensions) and file size appear first
+in card data. Read dimensions and fileSize from catalog metadata; a formatted
+dimension string is the fallback. File size uses decimal KB/MB/GB/TB.
+Lightroom may return smart-preview size when an original is offline. Missing
+size/dimensions are shown as unknown. No image file contents are read.
+The 210 tests include the updated layout and metadata display.
+
+0.10.0 FOURTH COMMAND: RATING ORDER
+Dispatch shares Plugin.lua's busy guard. RatingOrder scans only represented
+folder stacks, deduplicating actual top IDs and recovering all hidden members.
+OrderLogic performs a stable descending-rating sort without matching checks.
+Already correct stacks are omitted from the correction plan. A modal report
+previews every current/proposed position before optional Apply Rating Order.
+
+For a collapsed stack, select its top and Expand Stack. For target positions
+n-1 down to 1, move that member to the top unless it is already first. Leaving
+the intended bottom in place and promoting others in reverse target order
+yields the entire target ordering. Each intermediate order is predicted and
+verified exactly; full membership, ratings, paths, types, source, and selection
+are guarded before every read-only readiness probe and actual native command.
+Successful corrections restore the original collapsed state. No unstacking,
+regrouping, rating writes, source switching, or image-content reads are used.
+
+Native helper accepts Expand Stack, Collapse Stack, and Move to Top of Stack
+in addition to the existing two commands. Uncertain click failures are never
+retried. Partial ordering remains on failure/cancellation and is reported.
+240 tests cover stable ties, varied ordering permutations, full hidden stacks,
+source/selection/file/rating changes, canceled runs, failed commands, and exact
+position verification. Live menu timing has not been tested for the new tool.
+
+0.11.0 REVIEW CONTINUITY AND DISPLAY NAME
+Display name/menu/dialog strings are Stack Helper. The toolkit identifier
+com.brooksl.pairstack and PairStack.lrplugin path remain for preferences and
+registration continuity. Restart Lightroom to refresh menu registration.
+
+Review retains a cache of original represented groups and loose-photo records.
+After a verified successful action, collect reads only approved members and
+candidates. updateAnalysis replaces affected snapshots and audits connected
+folder/timestamp neighborhoods (whole-second precision where selected).
+Connections through invalid mixed-timestamp groups are expanded transitively.
+Every alternative target and candidate in an affected neighborhood participates,
+so ambiguity and candidate conflicts are recalculated together. Results for
+other groups/candidates remain cached. No image contents are examined.
+
+Failure, cancellation, or an incremental-refresh exception falls back to the
+full original scope scan; cancellation during refresh closes the review.
+Existing live membership, source, capture, path/type, and selection guards
+still run before native commands. External unrelated edits during browsing
+require a new review to refresh cached recommendations.
+
+retainQueue assigns stable numbers by recommendation kind and actual top ID.
+Updated individual additions keep the current target; completed/skipped targets
+advance to the next former pending item. New targets append; earlier pending
+items remain available after reaching the end. Remaining counts are separate
+from the total number of recommendations discovered in this run.
+
+252 automated tests include incremental/full-audit equivalence across matching
+precisions, consumed/ambiguous/competing candidates, mixed-time dependencies,
+unrelated SDK-read avoidance, full refresh after partial failure, cancellation,
+and approval/skip navigation with retained numbers. Native UI timing for this
+release has not been tested on the live catalog.

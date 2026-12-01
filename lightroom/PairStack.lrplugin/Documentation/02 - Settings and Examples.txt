@@ -1,0 +1,90 @@
+STACK HELPER — SETTINGS AND EXAMPLES
+Version 0.13.0
+
+TIMESTAMP MATCHING
+Exact capture timestamp is the default. Exactly the same dateTimeOriginal value identifies candidate versions;
+camera identity and capture settings must also match. Precision is whatever Lightroom exposes, including fractional seconds.
+The exact/whole-second choice is remembered as groupPrecision. A legacy
+precision preference from versions before 0.2.0 does not override the default.
+
+Same whole second is optional and discards fractional seconds. It can group
+photos with different fractional timestamps. File creation/modification times
+are never used. Missing capture timestamps are skipped.
+
+CAPTURE METADATA (ALWAYS REQUIRED FOR NEW STACKS)
+Camera models must match. Camera serial numbers must agree when both are
+known. Every pair of members needs at least three shared matching settings:
+shutter speed, aperture, ISO, and focal length. All settings present in both
+must agree; three matches do not override a conflicting fourth setting.
+Missing values are unknown, not matching evidence. A missing serial is
+allowed only if the other evidence suffices and does not create ambiguity.
+
+Different known serials or settings split a timestamp group into separate
+stacks when each subgroup has two or more compatible versions. A member
+that could connect conflicting originals is skipped as ambiguous. A stripped
+version is excluded without blocking metadata-rich versions.
+
+There is no image-content comparison or Adobe document-ID matching. A
+conditional filename capture-time check is described below. Dimensions, file size, compression, editing software, Lightroom
+adjustments, and ratings do not establish capture matches. A RAW is helpful
+for choosing the top but is not required for matching.
+
+STRUCTURED FILENAME CAPTURE TIME
+When both filenames start with YYYY-MM-DD HH-MM-SS SSSS (four subsecond
+digits), that full prefix must match. Example:
+  2025-11-07 19-12-29 9300 Canon EOS R5m2.CR3
+  2025-11-07 19-12-29 9300 Canon EOS R5m2-Topaz Denoise (2).jpg
+These match the filename check. A 9301 prefix would conflict even if
+Lightroom reports equal timestamps. Date and time must also agree.
+
+Text after the four-digit prefix, including camera text, extensions, edit
+qualifiers, and appended copy/recovery identifiers, is ignored. Spaces or
+underscores between the date/time/subsecond components are accepted. Invalid
+calendar dates/times or fractions with other than four digits are not treated
+as this convention. The prefix must start at the beginning of the filename.
+
+If either filename uses another naming convention, capture metadata decides.
+A name alone never compensates for missing or conflicting capture metadata.
+A differently named photo that could connect two conflicting structured
+originals is skipped as ambiguous. This filename safeguard applies even when
+Same whole second is chosen, and is shared by stacking, review, and joins.
+
+TOP PHOTO
+Put the highest-rated photo on top is enabled by default. Ratings take
+priority; RAW/non-RAW preference breaks ties. RAW includes DNG. When disabled,
+the format preference takes priority over ratings. Path and catalog ID provide
+a stable final tie-breaker. The recognized filename timestamp can veto a conflicting match; ordinary
+filename differences are ignored.
+There is no longer an option requiring one RAW plus one non-RAW photo.
+
+PHOTOS BELOW TOP
+Leave unchanged: preserve every member's original rating.
+Match the top photo: give every photo below the top the top's rating.
+Set to a specific rating: give every photo below the top the chosen 0–5 stars.
+Zero is unrated. Specific rating is used only with Set to a specific rating.
+The top's rating never changes. Ratings do not reorder the completed stack.
+
+EXAMPLE
+Three matching photos have 3, 2, and 0 stars. With highest-rated on top:
+- Leave unchanged: top 3; other photos keep 2 and 0.
+- Match the top photo: top 3; other photos both become 3.
+- Specific rating 1: top 3; other photos both become 1.
+- Specific rating 5: top stays 3; other photos both become 5.
+Lightroom controls the order of members below the chosen top.
+
+The preview lists the top, every other member, and proposed rating changes.
+Review the membership before confirming Stack Photos or Apply Ratings.
+
+PREVIEW
+The preview shows camera model, serial, and all four capture settings for
+every proposed member. It lists up to 50 skipped metadata profiles with
+reasons and keeps full counts. Multiple RAW members are flagged for review:
+matching capture metadata cannot distinguish every frame in a burst.
+
+REVIEW SETTINGS
+The review command starts with your current timestamp precision. Changing
+precision applies to that review only. All camera, capture-setting, and
+structured filename requirements remain the same as new stack matching.
+Only break/add recommendations appear. Approve acts immediately; Skip Stack
+defers the current item for this run. Browsing and closing make no changes.
+Up to six thumbnails are shown at once. See guide 06.

@@ -1,0 +1,118 @@
+STACK HELPER — TROUBLESHOOTING
+Version 0.13.0
+
+OLD MENUS OR OLD MATCHING RULES
+Reload Stack Helper in Plug-in Manager or restart Lightroom. Version 0.11.0 uses
+Find and stack matching photos and requires capture-metadata evidence.
+If the old menu or message remains, check which plugin folder is registered
+in Plug-in Manager and update that copy.
+
+NO ELIGIBLE STACKS
+Read the selection summary. A timestamp must appear at least twice among selected photos in the same
+folder, with enough matching camera/capture metadata. Exact matching preserves
+fractional seconds; visually similar displayed dates may differ internally.
+Missing timestamps, videos, virtual copies, single unmatched photos, and
+timestamp groups containing already-stacked photos are skipped.
+Insufficient capture metadata: camera model is missing or fewer than three
+settings can be compared. Stripped downloads stay unstacked rather than
+matching merely because their timestamps agree.
+Conflicting capture metadata: camera model, known serials, or settings differ.
+Compatible subgroups can still stack; isolated conflicting files stay out.
+Ambiguous metadata matches: a missing serial/setting could connect distinct
+originals with conflicting metadata. Those ambiguous members stay out.
+
+Select all intended members. File modification dates and general filename
+similarity are not matching criteria. Recognized capture-time prefixes are
+compared when both filenames use that convention. Same whole second is available if deliberately desired.
+
+SOURCE ERRORS
+Choose All Photographs or one folder in the Folders panel. Collections and
+Previous Import are unsupported. All Photographs can span folders; each
+stack still stays inside one folder. If you see the old requirement to use
+only a folder, reload the updated plugin.
+
+LIGHTROOM DID NOT SELECT THE EXPECTED GROUP
+For new stacking, clear Library filters and expand stacks. Keep Grid and the current
+source stable. The plugin retries selection for up to five seconds and checks
+the complete member list and active top. The diagnostic includes expected
+and observed selections. A hidden member, changed source, or user interaction
+can prevent the selection from matching.
+Review approvals now work with collapsed stacks: Unstack selects the top
+alone; Add selects the top plus new photos. Hidden existing members are
+verified from complete stack metadata. If an addition is hidden by filters,
+clear the Library and filmstrip filters before retrying.
+
+MENU OR PERMISSION ERRORS
+Automatic stacking requires macOS and English menu names. Keep Lightroom
+Classic foreground. Under System Settings > Privacy & Security, grant the
+requested Automation permission for System Events and Accessibility access
+for Lightroom Classic (or the component identified by macOS).
+Group into Stack must be available in Photo > Stacking.
+
+STACK VERIFICATION OR METADATA ERRORS
+The plugin checks the complete stack membership and top before rating it.
+It stops if folders, timestamps, camera/capture metadata, ratings, selection,
+or the active source
+change unexpectedly. Inspect the last selected group before retrying.
+A menu action can succeed before verification fails; completed changes stay
+in the catalog. Use Lightroom Undo for individual actions if needed.
+
+MISSING PLUGIN COMMANDS
+Check that Stack Helper is enabled in File > Plug-in Manager. Both Library >
+Plug-in Extras and File > Plug-in Extras contain its commands. This plugin
+requires Lightroom Classic, not cloud-based Lightroom.
+
+MISSING REVIEW COMMAND
+Reload the updated plugin. Version 0.11.0 adds Review stacks and find join
+candidates... in both Plug-in Extras menus. If the command is missing, check
+which plugin folder is registered in Plug-in Manager.
+
+NO JOIN SUGGESTIONS
+Select at least one member of the target stack as well as the unstacked
+photos. Only valid stacks represented in the selection are join targets.
+A candidate must satisfy the rules with every member of the target stack,
+including hidden members. Equal timestamps alone are insufficient.
+
+UNREADABLE STACK METADATA
+The header counts selected photos whose folder-stack member list or positions
+could not be verified. They are excluded from actionable recommendations and
+join targets. Let Lightroom finish updating, then retry with stacks expanded.
+
+REVIEW COMPLETE
+Only stacks needing breaks/additions appear. Valid stacks without additions
+are omitted. Skip removes a recommendation for this run; rerun to see it again.
+Close Review makes no bulk changes and retains completed approvals.
+
+NO SCRIPT BY THE NAME ReviewStacks.lua
+The installed file may exist while Lightroom's script inventory is stale.
+A full Lightroom restart is needed after adding plugin script files; Reload
+Plug-in alone may not discover them. Quit Lightroom normally, then reopen
+the same catalog and run the command again. If it persists, check the plugin
+path in Plug-in Manager and confirm all files from the installed package exist.
+
+FILENAME CAPTURE TIMESTAMP CONFLICT
+If both names use YYYY-MM-DD HH-MM-SS SSSS, their date/time/four-digit fraction
+must agree. This catches distinct captures when catalog timestamps lose
+fractional precision. Suffixes are ignored. A differently named version can
+still match via camera/capture metadata, but ambiguous bridges are skipped.
+
+NATIVE COMMAND ERROR AFTER UNSTACK
+A break can unstack successfully before a compatible subgroup fails to form.
+Version 0.11.0 probes menu readiness before review actions/regrouping, waiting
+through transient disabled menus and rechecking selection/source/metadata.
+The actual command is sent once; uncertain click failures are never retried.
+Errors now include the native error, command, photo IDs, and folder. Permission
+errors are distinguished from disabled menus and foreground errors.
+Photos already unstacked can be regrouped by selecting the affected versions
+and running Find and stack matching photos with ratings left unchanged.
+
+MISSING FOURTH COMMAND / CheckStackOrder.lua
+Restart Lightroom normally after installing 0.10.0. Reload alone can leave
+Lightroom's script inventory stale when new Lua entry points are added.
+If it persists, check the registered plugin path and installed package files.
+
+RATING ORDER STOPPED
+Read the native diagnostic. No successful completion is claimed unless all
+member positions are verified. A partial run can leave a stack partly reordered
+or expanded. Run Check and correct stack rating order again to inspect current
+positions. Star ratings are not changed. See guide 07.
