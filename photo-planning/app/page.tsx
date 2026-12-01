@@ -44,7 +44,7 @@ export default function Home() {
     <div className={styles.home}>
       <header className={styles.header}>
         <Link href="/" className={styles.brand}>
-          Brooks<span>L</span>
+          brooks<span>L</span>
         </Link>
         <span>SMALL TOOLS. REAL LIFE.</span>
         <a href="#tools">Explore the tools ↓</a>
@@ -163,7 +163,7 @@ export default function Home() {
           </a>
         </section>
         <footer className={styles.footer}>
-          <span>BrooksL.com</span>
+          <span>brooksL.com</span>
           <span>Built for my days. Here for yours.</span>
         </footer>
       </main>
